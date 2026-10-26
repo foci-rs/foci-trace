@@ -21,7 +21,8 @@ PROTOCOL_VERSION_CAMPAIGN_TERMINAL_ERROR_CODE = 19
 PROTOCOL_VERSION_CRITICAL_FEEDFORWARD_CLAMP_FLAG = 20
 PROTOCOL_VERSION_STATUS_DEADLINE_PRESSURE = 22
 PROTOCOL_VERSION_PHASE_BOUNDARY_EVENT = 23
-PROTOCOL_VERSION = PROTOCOL_VERSION_PHASE_BOUNDARY_EVENT
+PROTOCOL_VERSION_DISCOVERY_RUNG_STEP_PEAK = 24
+PROTOCOL_VERSION = PROTOCOL_VERSION_DISCOVERY_RUNG_STEP_PEAK
 SUPPORTED_PROTOCOL_VERSIONS = (
     1,
     2,
@@ -46,6 +47,7 @@ SUPPORTED_PROTOCOL_VERSIONS = (
     21,
     22,
     23,
+    24,
 )
 HEADER_LEN = 32
 
@@ -1760,7 +1762,9 @@ def decode_breakaway_record(
         decoded["error_code_name"] = COMMISSION_REASON_NAMES.get(decoded["error_code"])
         decoded["stop_rung_index"] = cursor.take("B") if len(payload) == 30 else None
         decoded["record_kind"] = "breakaway_discovery_terminal"
-    elif tag == BREAKAWAY_TAG_DISCOVERY_RUNG_MARGIN and len(payload) == 38:
+    elif tag == BREAKAWAY_TAG_DISCOVERY_RUNG_MARGIN and len(payload) == (
+        40 if protocol_version >= PROTOCOL_VERSION_DISCOVERY_RUNG_STEP_PEAK else 38
+    ):
         decoded = _take_fields(
             cursor,
             (
@@ -1776,6 +1780,8 @@ def decode_breakaway_record(
                 ("adjacent_rate_step_percent_milli", "i"),
             ),
         )
+        if protocol_version >= PROTOCOL_VERSION_DISCOVERY_RUNG_STEP_PEAK:
+            decoded["step_peak_permille"] = cursor.take("H")
         decoded["record_kind"] = "breakaway_discovery_rung_margin"
     elif tag == BREAKAWAY_TAG_RUNG_ZERO_DIAGNOSTIC and len(payload) == 17:
         decoded = _take_fields(

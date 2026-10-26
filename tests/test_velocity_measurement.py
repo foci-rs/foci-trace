@@ -1797,7 +1797,7 @@ class _BreakawayCampaignBuilder:
                     streamed_seq,
                     _bw_tag(
                         7,
-                        "IHQBHiiiii",
+                        "IHQBHiiiiiH",
                         self.run_sequence,
                         streamed_seq,
                         digest,
@@ -1808,6 +1808,7 @@ class _BreakawayCampaignBuilder:
                         margin,
                         half_width,
                         step,
+                        1_375,
                     ),
                 )
             )
@@ -2560,6 +2561,43 @@ def test_audit_breakaway_campaign_accepts_a_non_nominatable_rung_leaving_a_colle
     by_collected_index = {int(record["collected_index"]): record for record in margin_records}
     assert set(by_collected_index) == {0, 1, 3}
     assert by_collected_index[3]["adjacent_rate_step_percent_milli"] == 0
+
+
+def test_audit_breakaway_campaign_exposes_the_per_rung_step_peak_and_none_for_protocol_23() -> None:
+    builder = _BreakawayCampaignBuilder()
+
+    def ticks_with(rewrite: bool) -> list[dict]:
+        ticks = [
+            builder.probe_plan_tick(),
+            *builder.probe_stream_ticks(),
+            builder.probe_result_tick(),
+            builder.discovery_plan_tick(),
+            *builder.discovery_ticks(margins=[(0, 71_000, 76_000), (1, 74_000, 79_000)]),
+            builder.confirmation_plan_tick(),
+            *builder.confirmation_ticks(),
+            builder.campaign_terminal_tick(),
+        ]
+        if rewrite:
+            for tick in ticks:
+                if tick["event_id"] == 161:
+                    raw = tick["records"][0][0][:-2]
+                    tick["records"] = [(raw, decode_breakaway_record(raw, protocol_version=23))]
+        return ticks
+
+    current = audit_breakaway_campaign(ticks_with(False))
+    legacy = audit_breakaway_campaign(ticks_with(True))
+
+    assert current["matches_firmware"] is True, current["mismatches"]
+    assert legacy["matches_firmware"] is True, legacy["mismatches"]
+    assert [row["step_peak_permille"] for row in current["discovery_rung_step_peaks"]] == [
+        1_375,
+        1_375,
+    ]
+    assert [row["collected_index"] for row in current["discovery_rung_step_peaks"]] == [0, 1]
+    assert [row["step_peak_permille"] for row in legacy["discovery_rung_step_peaks"]] == [
+        None,
+        None,
+    ]
 
 
 def _bw_raw_observation_tick(

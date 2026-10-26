@@ -239,19 +239,19 @@ def test_decodes_version_nine_pptm_velocity_diagnostic() -> None:
 
     frame = decode_frame(_header(FRAME_TYPE_VELOCITY_OBSERVATION, payload) + payload)
 
-    assert PROTOCOL_VERSION == 23
+    assert PROTOCOL_VERSION == 24
     assert 13 in SUPPORTED_PROTOCOL_VERSIONS
     assert 14 in SUPPORTED_PROTOCOL_VERSIONS
     assert 20 in SUPPORTED_PROTOCOL_VERSIONS
-    assert 23 in SUPPORTED_PROTOCOL_VERSIONS
+    assert 24 in SUPPORTED_PROTOCOL_VERSIONS
     assert frame.payload["pid_velocity_actual"] is None
     assert frame.payload["actual_velocity_pptm"] == 176
 
 
 def test_decode_frame_rejects_a_version_beyond_the_supported_range() -> None:
     payload = bytes(88)
-    with pytest.raises(DecodeError, match="unsupported protocol version 24"):
-        decode_frame(_header(FRAME_TYPE_CRITICAL, payload, version=24) + payload)
+    with pytest.raises(DecodeError, match="unsupported protocol version 25"):
+        decode_frame(_header(FRAME_TYPE_CRITICAL, payload, version=25) + payload)
 
 
 def test_rejects_velocity_observation_with_both_diagnostic_kinds() -> None:
@@ -1489,8 +1489,9 @@ def test_phase_boundary_constants_match_the_firmware_trace_events_table() -> Non
     assert EVENT_PHASE_BOUNDARY == 12
 
 
-def test_protocol_23_is_supported_and_22_still_decodes_unchanged() -> None:
-    assert PROTOCOL_VERSION == 23
+def test_protocol_24_is_current_and_23_is_still_supported() -> None:
+    assert PROTOCOL_VERSION == 24
+    assert 24 in SUPPORTED_PROTOCOL_VERSIONS
     assert 23 in SUPPORTED_PROTOCOL_VERSIONS
 
     payload = struct.pack("<BBHBxxxiiii", 1, 7, 101, 4, 0, 1, 17, 3)
@@ -2095,7 +2096,10 @@ def _bw_discovery_terminal() -> bytes:
     )
 
 
-def _bw_discovery_rung_margin() -> bytes:
+_BW_STEP_PEAK_PERMILLE = 1375
+
+
+def _bw_discovery_rung_margin_v23() -> bytes:
     return bytes([7]) + struct.pack(
         "<IHQBHiiiii",
         _BW_RUN_SEQUENCE,
@@ -2109,6 +2113,10 @@ def _bw_discovery_rung_margin() -> bytes:
         4_500,
         -1_200,
     )
+
+
+def _bw_discovery_rung_margin() -> bytes:
+    return _bw_discovery_rung_margin_v23() + struct.pack("<H", _BW_STEP_PEAK_PERMILLE)
 
 
 def _bw_rung_zero_diagnostic() -> bytes:
@@ -2564,8 +2572,8 @@ def test_decode_breakaway_discovery_rung_margin_matches_the_firmware_golden_byte
     from foci_trace.protocol import decode_breakaway_record
 
     payload = _bw_discovery_rung_margin()
-    assert len(payload) == 38
-    decoded = decode_breakaway_record(payload)
+    assert len(payload) == 40
+    decoded = decode_breakaway_record(payload, protocol_version=24)
     assert decoded["record_kind"] == "breakaway_discovery_rung_margin"
     assert decoded["collected_index"] == 1
     assert decoded["p_raw"] == 0x0910
@@ -2574,6 +2582,18 @@ def test_decode_breakaway_discovery_rung_margin_matches_the_firmware_golden_byte
     assert decoded["margin_percent_milli"] == 500
     assert decoded["half_width_percent_milli"] == 4_500
     assert decoded["adjacent_rate_step_percent_milli"] == -1_200
+    assert decoded["step_peak_permille"] == _BW_STEP_PEAK_PERMILLE
+
+
+def test_decode_breakaway_discovery_rung_margin_still_accepts_38_bytes_at_protocol_23() -> None:
+    from foci_trace.protocol import decode_breakaway_record
+
+    payload = _bw_discovery_rung_margin_v23()
+    assert len(payload) == 38
+    decoded = decode_breakaway_record(payload, protocol_version=23)
+    assert decoded["record_kind"] == "breakaway_discovery_rung_margin"
+    assert decoded["adjacent_rate_step_percent_milli"] == -1_200
+    assert "step_peak_permille" not in decoded
 
 
 def test_decode_breakaway_rung_zero_diagnostic_matches_the_firmware_golden_bytes() -> None:

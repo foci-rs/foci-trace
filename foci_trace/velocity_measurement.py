@@ -2636,6 +2636,7 @@ def audit_breakaway_campaign(
     _bw_validate_streamed_marker_identity(ticks)
 
     mismatches: list[str] = []
+    margin_records: list[dict[str, object]] = []
 
     probe_planned = _bw_single_record(ticks[0], "breakaway_probe_planned")
     search_grid = breakaway_build_search_grid(
@@ -3260,6 +3261,13 @@ def audit_breakaway_campaign(
         "probe_replay": probe_replay,
         "discovery_planned": discovery_planned,
         "discovery_terminal": discovery_terminal,
+        "discovery_rung_step_peaks": [
+            {
+                "collected_index": int(record["collected_index"]),
+                "step_peak_permille": record.get("step_peak_permille"),
+            }
+            for record in margin_records
+        ],
         "discovery_inert_fraction": discovery_inert_fraction,
         "post_breakaway_transient": post_breakaway_transient,
         "confirmation_planned": confirmation_planned,
