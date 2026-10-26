@@ -2426,10 +2426,9 @@ def test_schema_four_sufficiency_requires_both_closing_bookends() -> None:
 
 @pytest.mark.parametrize("schema_revision", [0, 20])
 def test_integral_ladder_rejects_unsupported_schema(schema_revision: int) -> None:
-    """Schema 17 -- the half-octave `ReproducedProportional` ladder
-    (`INTEGRAL_EVIDENCE_SCHEMA_REVISION`, integral_plan.rs:21) -- is a real
-    firmware schema, so the rejected boundary sits one above it. 18 does not
-    exist as an Integral revision in firmware.
+    """Schema 19 is the current supported Integral revision (18 and 19 are
+    both real firmware schemas), so the first rejected revision is 20. 0 is
+    below the supported range.
     """
     with pytest.raises(ValueError, match="unsupported Integral evidence schema"):
         derive_integral_ladder(
