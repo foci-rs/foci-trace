@@ -81,16 +81,19 @@ _COMBINED_INTEGRAL_SCHEMA_REVISION = 13
 _BREAKAWAY_INTEGRAL_SCHEMA_REVISION = 16
 _HALF_OCTAVE_INTEGRAL_SCHEMA_REVISION = 17
 _UNIFIED_REST_INTEGRAL_SCHEMA_REVISION = 18
+_RAMP_SHAPED_INTEGRAL_SCHEMA_REVISION = 19
 
 _RESUMABLE_INTEGRAL_SCHEMA_REVISIONS = (
     _BREAKAWAY_INTEGRAL_SCHEMA_REVISION,
     _UNIFIED_REST_INTEGRAL_SCHEMA_REVISION,
+    _RAMP_SHAPED_INTEGRAL_SCHEMA_REVISION,
 )
 
 _RESPONSE_LADDER_INTEGRAL_SCHEMA_REVISIONS = (
     _BREAKAWAY_INTEGRAL_SCHEMA_REVISION,
     _HALF_OCTAVE_INTEGRAL_SCHEMA_REVISION,
     _UNIFIED_REST_INTEGRAL_SCHEMA_REVISION,
+    _RAMP_SHAPED_INTEGRAL_SCHEMA_REVISION,
 )
 
 
@@ -166,7 +169,7 @@ def plan_slot_order(plan: dict[str, object]) -> int:
 def integral_schema_is_known(schema_revision: int) -> bool:
     """Return whether one Integral evidence schema revision is audited here."""
     return (
-        1 <= schema_revision <= _UNIFIED_REST_INTEGRAL_SCHEMA_REVISION
+        1 <= schema_revision <= _RAMP_SHAPED_INTEGRAL_SCHEMA_REVISION
         and integral_workflow(schema_revision) is not IntegralWorkflow.RETIRED_COMBINED
     )
 
@@ -307,6 +310,9 @@ def integral_plan_digest(plan: dict[str, object]) -> int:
     _append_integer(encoded, int(plan["family_size"]), 2)
     _append_integer(encoded, int(plan["total_rung_count"]), 1)
     _append_integer(encoded, int(plan["expected_observations"]), 2)
+    if schema_revision >= _RAMP_SHAPED_INTEGRAL_SCHEMA_REVISION:
+        _append_integer(encoded, int(plan["ramp_milli_rpm_per_ms"]), 4)
+        _append_integer(encoded, int(plan["ramp_us"]), 4)
     for name in ("moving_stroke_us", "zero_settle_us", "analysis_budget_us"):
         _append_integer(encoded, int(plan[name]), 4)
     for name in ("nominal_workflow_ms", "maximum_workflow_ms"):
@@ -1113,11 +1119,24 @@ def _validate_plan(plan: dict[str, object], mismatches: list[str]) -> None:
     expected_rungs = len(positive_i) + 2
     expected_observations = expected_rungs * 8
     expected_family = expected_rungs * 4
-    base_duration_us = expected_observations * (
+    primitive_us = (
         int(plan["moving_stroke_us"])
         + int(plan["zero_settle_us"])
         + int(plan["analysis_budget_us"])
     )
+    if schema_revision >= _RAMP_SHAPED_INTEGRAL_SCHEMA_REVISION:
+        ramp_rate = int(plan["ramp_milli_rpm_per_ms"])
+        if ramp_rate <= 0:
+            mismatches.append("plan ramp rate is not positive")
+            return
+        span_rpm = abs(int(plan["target_velocity_rpm"]))
+        expected_ramp_us = -(-span_rpm * 1_000 // ramp_rate) * 1_000
+        if int(plan["ramp_us"]) != expected_ramp_us:
+            mismatches.append(
+                f"plan ramp_us: firmware={plan['ramp_us']} offline={expected_ramp_us}"
+            )
+        primitive_us += 2 * int(plan["ramp_us"])
+    base_duration_us = expected_observations * primitive_us
     if schema_revision >= 6:
         flags = int(plan.get("flags", -1))
         known_flags = _PLAN_RECOVERY_QUANTIZATION_EXPOSED

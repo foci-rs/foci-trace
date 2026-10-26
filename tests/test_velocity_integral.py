@@ -303,6 +303,15 @@ def _plan(schema_revision: int = 1) -> dict[str, object]:
                 "flags": 0,
             }
         )
+    if schema_revision >= 19:
+        plan.update(
+            {
+                "ramp_milli_rpm_per_ms": 24_000,
+                "ramp_us": 11_000,
+                "nominal_workflow_ms": 180_391,
+                "maximum_workflow_ms": 198_136,
+            }
+        )
     return plan
 
 
@@ -507,7 +516,8 @@ def test_schema_seventeen_is_known():
 
 def test_retired_combined_schemas_are_not_audited():
     assert not any(integral_schema_is_known(schema) for schema in range(8, 14))
-    assert all(integral_schema_is_known(schema) for schema in (7, 14, 16, 18))
+    assert all(integral_schema_is_known(schema) for schema in (7, 14, 16, 18, 19))
+    assert not integral_schema_is_known(20)
 
 
 def test_schema_seventeen_derives_the_half_octave_rung():
@@ -594,6 +604,42 @@ def test_other_schema_revisions_still_ignore_i_top_cap_in_the_digest() -> None:
     assert plan["schema_revision"] == 7
     baseline = integral_plan_digest(plan)
     assert integral_plan_digest({**plan, "i_top_cap": 99_999}) == baseline
+
+
+def test_ramp_shaped_schema_hashes_the_ramp_and_earlier_schemas_do_not() -> None:
+    plan = _plan(schema_revision=19)
+    baseline = integral_plan_digest(plan)
+    assert integral_plan_digest({**plan, "ramp_us": 12_000}) != baseline
+    assert integral_plan_digest({**plan, "ramp_milli_rpm_per_ms": 24_001}) != baseline
+
+    unified_rest = _plan(schema_revision=18)
+    assert integral_plan_digest({**unified_rest, "ramp_us": 12_000}) == integral_plan_digest(
+        unified_rest
+    )
+
+
+def test_ramp_shaped_plan_reconstructs_the_ramp_into_every_primitive() -> None:
+    from foci_trace.velocity_integral import _validate_plan
+
+    plan = _plan(schema_revision=19)
+    plan["plan_digest"] = integral_plan_digest(plan)
+    mismatches: list[str] = []
+
+    _validate_plan(plan, mismatches)
+
+    assert mismatches == []
+
+
+def test_ramp_shaped_plan_rejects_a_ramp_duration_the_rate_does_not_produce() -> None:
+    from foci_trace.velocity_integral import _validate_plan
+
+    plan = {**_plan(schema_revision=19), "ramp_us": 12_000}
+    plan["plan_digest"] = integral_plan_digest(plan)
+    mismatches: list[str] = []
+
+    _validate_plan(plan, mismatches)
+
+    assert any("ramp_us" in mismatch for mismatch in mismatches)
 
 
 def test_schema_seventeen_selects_transition_capable_prefix_independently() -> None:
@@ -2378,7 +2424,7 @@ def test_schema_four_sufficiency_requires_both_closing_bookends() -> None:
     assert _integral_run_sufficient(3, opening, [None, None], masks) is True
 
 
-@pytest.mark.parametrize("schema_revision", [0, 19])
+@pytest.mark.parametrize("schema_revision", [0, 20])
 def test_integral_ladder_rejects_unsupported_schema(schema_revision: int) -> None:
     """Schema 17 -- the half-octave `ReproducedProportional` ladder
     (`INTEGRAL_EVIDENCE_SCHEMA_REVISION`, integral_plan.rs:21) -- is a real

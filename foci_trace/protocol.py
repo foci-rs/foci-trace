@@ -9,6 +9,7 @@ from typing import Any
 from ._vocabulary_generated import BREAKAWAY_PHASE_NAMES, PHASE_NAMES
 from .scored_rest import select_causal_rest_suffixes
 from .velocity_integral import (
+    _RAMP_SHAPED_INTEGRAL_SCHEMA_REVISION,
     _RESPONSE_LADDER_INTEGRAL_SCHEMA_REVISIONS,
 )
 
@@ -665,6 +666,9 @@ def _decode_velocity_sweep_evidence(payload: bytes) -> dict[str, Any]:
             schema_revision = decoded["schema_revision"]
             if schema_revision in _RESPONSE_LADDER_INTEGRAL_SCHEMA_REVISIONS:
                 decoded["i_top_cap"] = cursor.take("H")
+            if schema_revision >= _RAMP_SHAPED_INTEGRAL_SCHEMA_REVISION:
+                decoded["ramp_milli_rpm_per_ms"] = cursor.take("I")
+                decoded["ramp_us"] = cursor.take("I")
             decoded["record_kind"] = "integral_plan_core"
         elif fragment == 1:
             decoded["positive_rung_count"] = cursor.take("B")
