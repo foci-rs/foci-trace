@@ -1255,6 +1255,23 @@ def _decode_velocity_sweep_evidence(payload: bytes) -> dict[str, Any]:
             ),
         )
         decoded["record_kind"] = "integral_promotion_diagnostic"
+    elif kind == 41 and len(payload) == 36:
+        decoded = _take_fields(
+            cursor,
+            (
+                ("run_sequence", "I"),
+                ("direction", "B"),
+                ("slot", "B"),
+                ("filled_cycles", "B"),
+                ("ppm", "I"),
+                ("window_delta_counts", "i"),
+                ("window_elapsed_us", "I"),
+                ("window_start_us", "I"),
+                ("target_rate_q", "q"),
+                ("median_ppm", "I"),
+            ),
+        )
+        decoded["record_kind"] = "robustness_late_tracking"
     else:
         raise DecodeError(f"unknown velocity-sweep evidence kind {kind}")
     cursor.finish()

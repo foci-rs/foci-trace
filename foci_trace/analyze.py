@@ -54,6 +54,7 @@ from .protocol import (
     assemble_breakaway_ticks,
     decode_frame,
 )
+from .robustness_late_tracking import audit_late_tracking
 from .tracking_lag import TrackingLagReport, analyze_tracking_lag, format_tracking_lag
 from .velocity_integral import (
     audit_integral_reproduction_pair,
@@ -314,6 +315,7 @@ class CaptureAnalysis:
     velocity_reports: list[VelocityCaptureGroup] = field(default_factory=list)
     velocity_integral_audits: list[dict[str, object]] = field(default_factory=list)
     outer_safety_timing_audits: list[dict[str, object]] = field(default_factory=list)
+    robustness_late_tracking_audits: list[dict[str, object]] = field(default_factory=list)
     breakaway_campaign_audits: list[dict[str, object]] = field(default_factory=list)
     corexy_plus: str | None = None
     corexy_minus: str | None = None
@@ -2385,6 +2387,21 @@ def _outer_safety_timing_audits(states: dict[int, _DeviceState]) -> list[dict[st
     return audits
 
 
+def _robustness_late_tracking_audits(
+    states: dict[int, _DeviceState],
+) -> list[dict[str, object]]:
+    audits: list[dict[str, object]] = []
+    for device_index, state in sorted(states.items()):
+        records = [
+            item.payload
+            for item in state.velocity_sweep_evidence
+            if item.payload.get("record_kind") == "robustness_late_tracking"
+        ]
+        if records:
+            audits.append({"device_index": device_index, **audit_late_tracking(records)})
+    return audits
+
+
 def _commissioning_event_source_index(payload: dict[str, object], header_source_index: int) -> int:
     args = payload.get("args")
     if isinstance(args, list) and args and payload.get("subsystem_id") == SUBSYSTEM_COMMISSIONING:
@@ -2608,6 +2625,7 @@ def analyze_capture(
         velocity_reports=_velocity_capture_groups(states, commissioning_report),
         velocity_integral_audits=_velocity_integral_audits(states),
         outer_safety_timing_audits=_outer_safety_timing_audits(states),
+        robustness_late_tracking_audits=_robustness_late_tracking_audits(states),
         breakaway_campaign_audits=_breakaway_campaign_audits(states, commissioning_report),
         corexy_plus=corexy_plus,
         corexy_minus=corexy_minus,
@@ -2997,6 +3015,13 @@ def format_analysis(
                 matches=str(bool(timing.get("matches_firmware"))).lower(),
             )
         )
+    for late in analysis.robustness_late_tracking_audits:
+        proportional_lines.append(
+            "robustness_late_tracking dev={device} matches_firmware={matches}".format(
+                device=late["device_index"],
+                matches=str(bool(late["matches_firmware"])).lower(),
+            )
+        )
     if proportional_lines:
         text = "\n".join(part for part in (text, *proportional_lines) if part)
     if not include_contour:
@@ -3126,6 +3151,8 @@ def velocity_analysis_to_json(analysis: CaptureAnalysis) -> dict[str, object]:
         result["integral_responses"] = analysis.velocity_integral_audits
     if analysis.breakaway_campaign_audits:
         result["breakaway_campaigns"] = analysis.breakaway_campaign_audits
+    if analysis.robustness_late_tracking_audits:
+        result["robustness_late_tracking"] = analysis.robustness_late_tracking_audits
     if analysis.truncated_tail_bytes:
         result["truncated_tail_bytes"] = analysis.truncated_tail_bytes
     return result
