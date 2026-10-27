@@ -464,6 +464,18 @@ def test_breakaway_discovery_terminal_names_the_error_behind_an_internal_fault()
     assert new["error_code_name"] == "discovery_band_not_selected"
 
 
+def test_breakaway_discovery_terminal_names_the_discovery_stop_errors() -> None:
+    from foci_trace.protocol import decode_breakaway_record
+
+    base = bytes([6]) + struct.pack("<IHQQHBBB", 7, 3, 0x1122, 0x3344, 128, 24, 0, 0)
+
+    hard_clip = decode_breakaway_record(base + bytes([123]), protocol_version=17)
+    assert hard_clip["error_code_name"] == "discovery_hard_clip"
+
+    guard = decode_breakaway_record(base + bytes([124]), protocol_version=17)
+    assert guard["error_code_name"] == "discovery_current_guard_status"
+
+
 def test_breakaway_discovery_terminal_reports_the_discovery_stop_rung() -> None:
     """The stop rung is where the discovery walk actually stopped, distinct
     from the breakaway probe's rung (constant per ladder, decoded elsewhere

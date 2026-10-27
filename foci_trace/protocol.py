@@ -1358,6 +1358,8 @@ COMMISSION_REASON_NAMES = {
     70: "primitive_already_open",
     71: "primitive_start_in_future",
     72: "recovery_origin_mismatch",
+    123: "discovery_hard_clip",
+    124: "discovery_current_guard_status",
 }
 
 BREAKAWAY_CHECKPOINT_NAMES = {
