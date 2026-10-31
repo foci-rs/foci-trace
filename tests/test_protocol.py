@@ -9,6 +9,7 @@ from foci_trace.protocol import (
     EVENT_COMMISSION_MECHANICAL_ID_RESPONSE,
     EVENT_COMMISSION_MECHANICAL_ID_RESULT,
     FRAME_TYPE_CONTROL_DETAIL,
+    FRAME_TYPE_CONTROL_STATE,
     FRAME_TYPE_CRITICAL,
     FRAME_TYPE_CURRENT_PATH,
     FRAME_TYPE_EVENT,
@@ -23,6 +24,9 @@ from foci_trace.protocol import (
     VELOCITY_OBSERVATION_FLAG_PPTM_ACTUAL_VALID,
     DecodeError,
     FrameAssembler,
+    IncompleteControlState,
+    _decode_payload,
+    control_state_baseline,
     decode_frame,
 )
 
@@ -239,7 +243,7 @@ def test_decodes_version_nine_pptm_velocity_diagnostic() -> None:
 
     frame = decode_frame(_header(FRAME_TYPE_VELOCITY_OBSERVATION, payload) + payload)
 
-    assert PROTOCOL_VERSION == 24
+    assert PROTOCOL_VERSION == 25
     assert 13 in SUPPORTED_PROTOCOL_VERSIONS
     assert 14 in SUPPORTED_PROTOCOL_VERSIONS
     assert 20 in SUPPORTED_PROTOCOL_VERSIONS
@@ -250,8 +254,8 @@ def test_decodes_version_nine_pptm_velocity_diagnostic() -> None:
 
 def test_decode_frame_rejects_a_version_beyond_the_supported_range() -> None:
     payload = bytes(88)
-    with pytest.raises(DecodeError, match="unsupported protocol version 25"):
-        decode_frame(_header(FRAME_TYPE_CRITICAL, payload, version=25) + payload)
+    with pytest.raises(DecodeError, match="unsupported protocol version 26"):
+        decode_frame(_header(FRAME_TYPE_CRITICAL, payload, version=26) + payload)
 
 
 def test_rejects_velocity_observation_with_both_diagnostic_kinds() -> None:
@@ -1501,10 +1505,11 @@ def test_phase_boundary_constants_match_the_firmware_trace_events_table() -> Non
     assert EVENT_PHASE_BOUNDARY == 12
 
 
-def test_protocol_24_is_current_and_23_is_still_supported() -> None:
-    assert PROTOCOL_VERSION == 24
+def test_protocol_25_is_current_and_24_is_still_supported() -> None:
+    assert PROTOCOL_VERSION == 25
+    assert 25 in SUPPORTED_PROTOCOL_VERSIONS
     assert 24 in SUPPORTED_PROTOCOL_VERSIONS
-    assert 23 in SUPPORTED_PROTOCOL_VERSIONS
+    assert 1 in SUPPORTED_PROTOCOL_VERSIONS
 
     payload = struct.pack("<BBHBxxxiiii", 1, 7, 101, 4, 0, 1, 17, 3)
     frame = decode_frame(_header(FRAME_TYPE_EVENT, payload, version=22) + payload)
@@ -3244,3 +3249,136 @@ def test_decode_v21_critical_position_error_is_unchanged() -> None:
     frame = decode_frame(_header(FRAME_TYPE_CRITICAL, bytes(payload), version=21) + bytes(payload))
 
     assert frame.payload["position_error"] == 4321
+
+
+def _control_state_payload(seq: int) -> bytes:
+    payload = struct.pack(
+        "<IQB3xIIB3xHHHHiiiiiiiiBxHBxHH",
+        seq,
+        0x1_0000_0002,
+        4,
+        4000,
+        50_000,
+        0,
+        300,
+        0,
+        0,
+        0,
+        841,
+        412,
+        141,
+        0,
+        500,
+        256,
+        500,
+        256,
+        1,
+        1300,
+        0,
+        0,
+        0,
+    )
+    return payload + struct.pack("<IH", 1200, 0x5A81) + b"\x00" * 4
+
+
+def _control_state_frame(channel: int, seq: int, ts: int):
+    payload = _control_state_payload(seq)
+    header = struct.pack(
+        "<IBBBBHBBIQII",
+        0x43525446,
+        PROTOCOL_VERSION,
+        32,
+        FRAME_TYPE_CONTROL_STATE,
+        0,
+        len(payload),
+        1,
+        channel,
+        seq,
+        ts,
+        456,
+        0,
+    )
+    return decode_frame(header + payload)
+
+
+def test_decode_control_state_matches_the_wire_table() -> None:
+    payload = _control_state_payload(7)
+    assert len(payload) == 88
+    assert struct.unpack_from("<H", payload, 70)[0] == 1300
+    assert struct.unpack_from("<I", payload, 78)[0] == 1200
+
+    decoded = _decode_payload(25, FRAME_TYPE_CONTROL_STATE, payload)
+
+    assert decoded["change_sequence"] == 7
+    assert decoded["applied_tick"] == 0x1_0000_0002
+    assert decoded["applied_request"] == 4
+    assert decoded["applied_request_name"] == "torque_filter"
+    assert decoded["encoder_counts_per_rev"] == 4000
+    assert decoded["velocity_filter_hz"] == 300
+    assert decoded["velocity_p"] == 841
+    assert decoded["velocity_ff_permille"] == 1300
+    assert decoded["run_current"] == 1200
+    assert decoded["voltage_limit"] == 0x5A81
+
+
+@pytest.mark.parametrize(("critical_hz", "mode"), ((0, "dormant"), (1000, "critical")))
+def test_metadata_critical_hz_maps_to_trace_mode(critical_hz: int, mode: str) -> None:
+    fixed = struct.pack("<BBBBIIIIIIII", 1, 1, 1, 0, 84_000_000, critical_hz, 500, 10, 7, 0, 0, 0)
+    payload = fixed + b"\x02fw\x01p\x01s" + _metadata_source(0, 255, "board")
+
+    frame = decode_frame(_header(FRAME_TYPE_METADATA, payload) + payload)
+
+    assert frame.payload["trace_mode"] == mode
+
+
+def test_control_state_baseline_returns_the_last_frame_before_the_window() -> None:
+    frames = [
+        _control_state_frame(channel=0, seq=1, ts=100),
+        _control_state_frame(0, 2, 200),
+        _control_state_frame(1, 1, 150),
+        _control_state_frame(0, 3, 900),
+    ]
+
+    base = control_state_baseline(frames, channel=0, window_start_tick=500, window_end_tick=800)
+
+    assert base["change_sequence"] == 2
+
+
+def test_control_state_baseline_rejects_a_sequence_jump_across_the_window() -> None:
+    frames = [_control_state_frame(0, 2, 200), _control_state_frame(0, 4, 900)]
+
+    with pytest.raises(IncompleteControlState):
+        control_state_baseline(frames, 0, 500, 800)
+
+
+def test_control_state_baseline_rejects_a_jump_inside_the_window() -> None:
+    frames = [
+        _control_state_frame(0, 2, 200),
+        _control_state_frame(0, 3, 600),
+        _control_state_frame(0, 5, 700),
+        _control_state_frame(0, 6, 900),
+    ]
+
+    with pytest.raises(IncompleteControlState):
+        control_state_baseline(frames, 0, 500, 800)
+
+
+def test_control_state_baseline_accepts_consecutive_frames_through_the_window() -> None:
+    frames = [
+        _control_state_frame(0, 2, 200),
+        _control_state_frame(0, 3, 600),
+        _control_state_frame(0, 4, 900),
+    ]
+
+    assert control_state_baseline(frames, 0, 500, 800)["change_sequence"] == 2
+
+
+def test_control_state_baseline_rejects_a_jump_into_the_baseline_frame() -> None:
+    frames = [_control_state_frame(0, 1, 100), _control_state_frame(0, 3, 200)]
+
+    with pytest.raises(IncompleteControlState):
+        control_state_baseline(frames, 0, 500, 800)
+
+
+def test_control_state_baseline_is_none_without_a_frame() -> None:
+    assert control_state_baseline([], 0, 500, 800) is None

@@ -23,7 +23,8 @@ PROTOCOL_VERSION_CRITICAL_FEEDFORWARD_CLAMP_FLAG = 20
 PROTOCOL_VERSION_STATUS_DEADLINE_PRESSURE = 22
 PROTOCOL_VERSION_PHASE_BOUNDARY_EVENT = 23
 PROTOCOL_VERSION_DISCOVERY_RUNG_STEP_PEAK = 24
-PROTOCOL_VERSION = PROTOCOL_VERSION_DISCOVERY_RUNG_STEP_PEAK
+PROTOCOL_VERSION_CONTROL_STATE = 25
+PROTOCOL_VERSION = PROTOCOL_VERSION_CONTROL_STATE
 SUPPORTED_PROTOCOL_VERSIONS = (
     1,
     2,
@@ -49,6 +50,7 @@ SUPPORTED_PROTOCOL_VERSIONS = (
     22,
     23,
     24,
+    25,
 )
 HEADER_LEN = 32
 
@@ -61,6 +63,23 @@ FRAME_TYPE_CURRENT_PATH = 6
 FRAME_TYPE_PHASE_ADVANCE = 7
 FRAME_TYPE_VELOCITY_OBSERVATION = 8
 FRAME_TYPE_VELOCITY_SWEEP_EVIDENCE = 9
+FRAME_TYPE_CONTROL_STATE = 10
+
+SOURCE_KIND_CHANNEL = 1
+
+APPLIED_REQUEST_NAMES = {
+    0: "none",
+    1: "outer_gains",
+    2: "inner_gains",
+    3: "velocity_filter",
+    4: "torque_filter",
+    5: "position_filter",
+    6: "flux_filter",
+    7: "velocity_feedforward",
+    8: "accel_feedforward",
+    9: "run_current",
+    10: "voltage_limit",
+}
 
 SOURCE_KIND_BOARD = 0
 SOURCE_KIND_USB = 2
@@ -251,6 +270,10 @@ class DecodeError(ValueError):
     """Raised when a trace frame cannot be decoded."""
 
 
+class IncompleteControlState(ValueError):
+    """Raised when the control-state record around a window has a sequence gap."""
+
+
 @dataclass(frozen=True)
 class FrameHeader:
     """Decoded FTRC frame header."""
@@ -372,6 +395,8 @@ def _decode_payload(version: int, frame_type: int, payload: bytes) -> dict[str, 
         return _decode_velocity_observation(version, payload)
     if frame_type == FRAME_TYPE_VELOCITY_SWEEP_EVIDENCE:
         return _decode_sweep_or_breakaway_evidence(version, payload)
+    if frame_type == FRAME_TYPE_CONTROL_STATE:
+        return _decode_control_state(payload)
     return {"raw": payload}
 
 
@@ -2256,6 +2281,110 @@ def _read_string(payload: bytes, offset: int) -> tuple[str, int]:
     return payload[offset:end].decode("utf-8"), end
 
 
+CONTROL_STATE_PAYLOAD_LEN = 88
+
+
+def _decode_control_state(payload: bytes) -> dict[str, Any]:
+    """Decode a control-state frame payload (little-endian, fixed offsets)."""
+    _require(payload, CONTROL_STATE_PAYLOAD_LEN, "control state")
+    (
+        change_sequence,
+        applied_tick,
+        applied_request,
+        encoder_counts_per_rev,
+        pwm_frequency_hz,
+        velocity_meter,
+        velocity_filter_hz,
+        torque_filter_hz,
+        position_filter_hz,
+        flux_filter_hz,
+        velocity_p,
+        velocity_i,
+        position_p,
+        position_i,
+        torque_p,
+        torque_i,
+        flux_p,
+        flux_i,
+        velocity_ff_enable,
+        velocity_ff_permille,
+        accel_ff_enable,
+        accel_ff_gain,
+        decel_ff_gain,
+    ) = struct.unpack_from("<IQB3xIIB3xHHHHiiiiiiiiBxHBxHH", payload, 0)
+    run_current, voltage_limit = struct.unpack_from("<IH", payload, 78)
+    return {
+        "change_sequence": change_sequence,
+        "applied_tick": applied_tick,
+        "applied_request": applied_request,
+        "applied_request_name": APPLIED_REQUEST_NAMES.get(applied_request, "unknown"),
+        "encoder_counts_per_rev": encoder_counts_per_rev,
+        "pwm_frequency_hz": pwm_frequency_hz,
+        "velocity_meter": velocity_meter,
+        "velocity_filter_hz": velocity_filter_hz,
+        "torque_filter_hz": torque_filter_hz,
+        "position_filter_hz": position_filter_hz,
+        "flux_filter_hz": flux_filter_hz,
+        "velocity_p": velocity_p,
+        "velocity_i": velocity_i,
+        "position_p": position_p,
+        "position_i": position_i,
+        "torque_p": torque_p,
+        "torque_i": torque_i,
+        "flux_p": flux_p,
+        "flux_i": flux_i,
+        "velocity_ff_enable": velocity_ff_enable,
+        "velocity_ff_permille": velocity_ff_permille,
+        "accel_ff_enable": accel_ff_enable,
+        "accel_ff_gain": accel_ff_gain,
+        "decel_ff_gain": decel_ff_gain,
+        "run_current": run_current,
+        "voltage_limit": voltage_limit,
+    }
+
+
+def control_state_baseline(
+    frames: list[Frame], channel: int, window_start_tick: int, window_end_tick: int
+) -> dict[str, Any] | None:
+    """Pick the control state in force at the start of a measured window.
+
+    Returns the payload of the last control-state frame for `channel` with
+    timestamp before `window_start_tick`, or None when there is none. Raises
+    `IncompleteControlState` when any two consecutive control-state frames for
+    the channel, from the baseline's predecessor through the first frame after
+    `window_end_tick` inclusive, differ in `change_sequence` by more than one.
+    """
+    states = [
+        frame
+        for frame in frames
+        if frame.header.frame_type == FRAME_TYPE_CONTROL_STATE
+        and frame.header.source_kind == SOURCE_KIND_CHANNEL
+        and frame.header.source_index == channel
+    ]
+    baseline_index = None
+    for index, frame in enumerate(states):
+        if frame.header.timestamp_ticks < window_start_tick:
+            baseline_index = index
+    if baseline_index is None:
+        return None
+    last_index = len(states) - 1
+    for index in range(baseline_index + 1, len(states)):
+        if states[index].header.timestamp_ticks > window_end_tick:
+            last_index = index
+            break
+    first_index = max(baseline_index - 1, 0)
+    for previous, current in zip(
+        states[first_index:last_index], states[first_index + 1 : last_index + 1], strict=True
+    ):
+        step = current.payload["change_sequence"] - previous.payload["change_sequence"]
+        if step > 1:
+            raise IncompleteControlState(
+                f"control-state sequence jumps from {previous.payload['change_sequence']} "
+                f"to {current.payload['change_sequence']} on channel {channel}"
+            )
+    return states[baseline_index].payload
+
+
 def _decode_metadata(payload: bytes) -> dict[str, Any]:
     _require(payload, 36, "metadata")
     (
@@ -2308,6 +2437,7 @@ def _decode_metadata(payload: bytes) -> dict[str, Any]:
         "skipped_sample_counter_count": skipped_count,
         "clock_freq": clock_freq,
         "critical_hz": critical_hz,
+        "trace_mode": "dormant" if critical_hz == 0 else "critical",
         "control_detail_hz": detail_hz,
         "status_hz": status_hz,
         "pre_configuration_elapsed_ms": pre_ms,
