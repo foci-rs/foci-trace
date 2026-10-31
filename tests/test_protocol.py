@@ -3387,11 +3387,17 @@ def test_control_state_baseline_rejects_a_sequence_reset_across_the_window() -> 
         control_state_baseline(frames, 0, 500, 800)
 
 
-def test_control_state_baseline_rejects_a_repeated_sequence() -> None:
-    frames = [_control_state_frame(0, 2, 200), _control_state_frame(0, 2, 900)]
+def test_control_state_baseline_accepts_repeated_snapshot_sequences() -> None:
+    frames = [
+        _control_state_frame(0, 2, 200),
+        _control_state_frame(0, 2, 400),
+        _control_state_frame(0, 2, 600),
+        _control_state_frame(0, 3, 900),
+    ]
 
-    with pytest.raises(IncompleteControlState):
-        control_state_baseline(frames, 0, 500, 800)
+    base = control_state_baseline(frames, 0, 500, 800)
+
+    assert base["change_sequence"] == 2
 
 
 def test_control_state_baseline_is_none_without_a_frame() -> None:

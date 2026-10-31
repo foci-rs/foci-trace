@@ -2352,9 +2352,11 @@ def control_state_baseline(
     must be in capture (chronological) order. Raises `IncompleteControlState`
     when any two consecutive control-state frames for the channel, from the
     baseline's predecessor through the first frame after `window_end_tick`
-    inclusive, do not differ in `change_sequence` by exactly one: a jump
-    forward means a lost frame, while a repeat or step back means a duplicate
-    frame or a sequence reset after an MCU reboot.
+    inclusive, differ in `change_sequence` by anything other than zero or one.
+    A step of zero is permitted because the firmware re-emits a snapshot frame
+    after every metadata frame carrying the unchanged sequence; a jump forward
+    means a lost frame and a step back means a sequence reset after an MCU
+    reboot, both rejected.
     """
     states = [
         frame
@@ -2379,7 +2381,7 @@ def control_state_baseline(
         states[first_index:last_index], states[first_index + 1 : last_index + 1], strict=True
     ):
         step = current.payload["change_sequence"] - previous.payload["change_sequence"]
-        if step != 1:
+        if step < 0 or step > 1:
             raise IncompleteControlState(
                 f"control-state sequence steps from {previous.payload['change_sequence']} "
                 f"to {current.payload['change_sequence']} on channel {channel}"
