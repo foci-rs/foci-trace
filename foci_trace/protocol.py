@@ -2284,7 +2284,6 @@ CONTROL_STATE_PAYLOAD_LEN = 88
 
 
 def _decode_control_state(payload: bytes) -> dict[str, Any]:
-    """Decode a control-state frame payload (little-endian, fixed offsets)."""
     _require(payload, CONTROL_STATE_PAYLOAD_LEN, "control state")
     (
         change_sequence,
@@ -2353,10 +2352,6 @@ def control_state_baseline(
     when any two consecutive control-state frames for the channel, from the
     baseline's predecessor through the first frame after `window_end_tick`
     inclusive, differ in `change_sequence` by anything other than zero or one.
-    A step of zero is permitted because the firmware re-emits a snapshot frame
-    after every metadata frame carrying the unchanged sequence; a jump forward
-    means a lost frame and a step back means a sequence reset after an MCU
-    reboot, both rejected.
     """
     states = [
         frame
