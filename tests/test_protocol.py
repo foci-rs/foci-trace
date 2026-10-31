@@ -3380,5 +3380,19 @@ def test_control_state_baseline_rejects_a_jump_into_the_baseline_frame() -> None
         control_state_baseline(frames, 0, 500, 800)
 
 
+def test_control_state_baseline_rejects_a_sequence_reset_across_the_window() -> None:
+    frames = [_control_state_frame(0, 5, 200), _control_state_frame(0, 1, 900)]
+
+    with pytest.raises(IncompleteControlState):
+        control_state_baseline(frames, 0, 500, 800)
+
+
+def test_control_state_baseline_rejects_a_repeated_sequence() -> None:
+    frames = [_control_state_frame(0, 2, 200), _control_state_frame(0, 2, 900)]
+
+    with pytest.raises(IncompleteControlState):
+        control_state_baseline(frames, 0, 500, 800)
+
+
 def test_control_state_baseline_is_none_without_a_frame() -> None:
     assert control_state_baseline([], 0, 500, 800) is None

@@ -2349,10 +2349,13 @@ def control_state_baseline(
     """Pick the control state in force at the start of a measured window.
 
     Returns the payload of the last control-state frame for `channel` with
-    timestamp before `window_start_tick`, or None when there is none. Raises
-    `IncompleteControlState` when any two consecutive control-state frames for
-    the channel, from the baseline's predecessor through the first frame after
-    `window_end_tick` inclusive, differ in `change_sequence` by more than one.
+    timestamp before `window_start_tick`, or None when there is none. `frames`
+    must be in capture (chronological) order. Raises `IncompleteControlState`
+    when any two consecutive control-state frames for the channel, from the
+    baseline's predecessor through the first frame after `window_end_tick`
+    inclusive, do not differ in `change_sequence` by exactly one: a jump
+    forward means a lost frame, while a repeat or step back means a duplicate
+    frame or a sequence reset after an MCU reboot.
     """
     states = [
         frame
@@ -2377,9 +2380,9 @@ def control_state_baseline(
         states[first_index:last_index], states[first_index + 1 : last_index + 1], strict=True
     ):
         step = current.payload["change_sequence"] - previous.payload["change_sequence"]
-        if step > 1:
+        if step != 1:
             raise IncompleteControlState(
-                f"control-state sequence jumps from {previous.payload['change_sequence']} "
+                f"control-state sequence steps from {previous.payload['change_sequence']} "
                 f"to {current.payload['change_sequence']} on channel {channel}"
             )
     return states[baseline_index].payload
