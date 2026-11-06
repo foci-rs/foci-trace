@@ -304,10 +304,8 @@ def test_protocol_25_is_current_and_24_is_still_supported() -> None:
 
 
 def test_commission_phase_names_cover_live_wire_codes_only() -> None:
-    """The live table carries the contiguous phase codes 1-11 of the current
-    firmware manifest; the outer tuning phases and the pre-renumber codes
-    16, 17 and 26 live only in the frozen legacy table.
-    """
+    """The live table carries exactly the contiguous phase codes 1-11 of the
+    current firmware manifest."""
     assert PHASE_NAMES == {
         1: "AdcCalibrate",
         2: "CoilCheck",
