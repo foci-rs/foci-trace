@@ -17,6 +17,7 @@ from foci_trace.protocol import (
     FRAME_TYPE_PHASE_ADVANCE,
     FRAME_TYPE_VELOCITY_OBSERVATION,
     FRAME_TYPE_VELOCITY_SWEEP_EVIDENCE,
+    LEGACY_PHASE_NAMES,
     PHASE_NAMES,
     PROTOCOL_VERSION,
     SUPPORTED_PROTOCOL_VERSIONS,
@@ -1547,12 +1548,7 @@ def test_historical_mechanical_id_constants_are_reserved_not_reused() -> None:
     """MechanicalId status and event ids are retired from production firmware
     but archived captures still contain them. Pin the exact values
     so a future id reassignment cannot silently corrupt old captures.
-
-    The `CommissionPhase` wire code (9) is a separate hard break:
-    the phase decoder carries no historical-code table, so `MechanicalId` is
-    absent from `PHASE_NAMES` entirely, not aliased.
     """
-    assert 9 not in PHASE_NAMES
     assert COMMISSION_STATUS_NAMES[10] == "mechanical_id_failed"
     assert EVENT_COMMISSION_MECHANICAL_ID_RESULT == 110
     assert EVENT_COMMISSION_MECHANICAL_ID_ATTEMPT == 111
@@ -1576,21 +1572,35 @@ def test_retired_velocity_sweep_evidence_kinds_are_reserved_not_reused() -> None
 
 
 def test_commission_phase_names_cover_live_wire_codes_only() -> None:
-    """The outer block is a contiguous run of workflow-specific codes; codes
-    9-15 (the retired `MechanicalId`/`VelocityTune`/`VelocityValidate` and the
-    pre-renumber outer block), 20 (the retired fixed-gain amplitude validation)
-    and 22-25 (the retired `PositionTune`/
-    `FilterTune`/`Commit`/`OuterDone`) are never reused; 26 and 27 are the
-    inner-block `GainFloorMeasurement` and the live outer `PositionTune`
-    added after that gap.
+    """The live table carries the contiguous phase codes 1-11 of the current
+    firmware manifest; the outer tuning phases and the pre-renumber codes
+    16, 17 and 26 live only in the frozen legacy table.
     """
-    live_codes = {1, 2, 3, 4, 5, 6, 7, 8, 16, 17, 18, 19, 21, 26, 27}
-    assert set(PHASE_NAMES) == live_codes
-    assert PHASE_NAMES[26] == "GainFloorMeasurement"
-    assert PHASE_NAMES[27] == "PositionTune"
-    assert PHASE_NAMES[18] == "BreakawayProportionalAcquisition"
-    assert PHASE_NAMES[19] == "IntegralGainResponseCharacterization"
-    assert PHASE_NAMES[21] == "ReversalStandstillRobustnessGate"
+    assert PHASE_NAMES == {
+        1: "AdcCalibrate",
+        2: "CoilCheck",
+        3: "PhaseWiringCheck",
+        4: "EncoderCheck",
+        5: "ElectricalIdentification",
+        6: "CurrentTune",
+        7: "CurrentValidate",
+        8: "InnerDone",
+        9: "EncoderAlign",
+        10: "ClosedLoopActivation",
+        11: "GainFloorMeasurement",
+    }
+
+
+def test_legacy_phase_names_keep_the_pre_renumber_codes_distinct_from_live() -> None:
+    assert LEGACY_PHASE_NAMES[16] == "EncoderAlign"
+    assert LEGACY_PHASE_NAMES[17] == "ClosedLoopActivation"
+    assert LEGACY_PHASE_NAMES[26] == "GainFloorMeasurement"
+    assert LEGACY_PHASE_NAMES[18] == "BreakawayProportionalAcquisition"
+    assert LEGACY_PHASE_NAMES[19] == "IntegralGainResponseCharacterization"
+    assert LEGACY_PHASE_NAMES[21] == "ReversalStandstillRobustnessGate"
+    assert LEGACY_PHASE_NAMES[27] == "PositionTune"
+    assert all(code not in PHASE_NAMES for code in (16, 17, 18, 19, 21, 26, 27))
+    assert set(LEGACY_PHASE_NAMES) & set(PHASE_NAMES) == set(range(1, 9))
 
 
 @pytest.mark.parametrize(

@@ -1896,8 +1896,8 @@ def test_analyze_capture_includes_commissioning_report() -> None:
 
     events = [
         (1, 1_000, EVENT_COMMISSION_ENGINE_START, 1, 7),
-        (2, 10_000, EVENT_COMMISSION_PHASE_START, 17, 3),
-        (3, 80_000, EVENT_COMMISSION_PHASE_END, 17, 0),
+        (2, 10_000, EVENT_COMMISSION_PHASE_START, 10, 3),
+        (3, 80_000, EVENT_COMMISSION_PHASE_END, 10, 0),
         (4, 81_000, EVENT_COMMISSION_ENGINE_TERMINAL, 0, 7),
     ]
     for seq, timestamp, event_id, arg2, arg3 in events:

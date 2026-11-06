@@ -26,7 +26,7 @@ ENGINE_OUTER_TUNE = 4
 PHASE_INNER_DONE = 8
 PHASE_MECHANICAL_ID = 9
 PHASE_BREAKAWAY_PROPORTIONAL_ACQUISITION = 18
-PHASE_CLOSED_LOOP_ACTIVATION = 17
+PHASE_CLOSED_LOOP_ACTIVATION = 10
 PHASE_VELOCITY_VALIDATE = 11
 STATUS_ACCEPTED = 0
 STATUS_MECHANICAL_ID_FAILED = 10
@@ -189,12 +189,16 @@ def _observe_control_detail(
 def test_successful_commission_attaches_closed_loop_samples() -> None:
     builder = CommissioningCaptureBuilder()
     _observe_event(builder, 1, 1_000, EVENT_COMMISSION_ENGINE_START, arg2=1, arg3=7)
-    _observe_event(builder, 2, 10_000, EVENT_COMMISSION_PHASE_START, arg2=17, arg3=3)
+    _observe_event(
+        builder, 2, 10_000, EVENT_COMMISSION_PHASE_START, arg2=PHASE_CLOSED_LOOP_ACTIVATION, arg3=3
+    )
     for idx in range(60):
         _observe_critical(builder, 10 + idx, 10_000 + idx * 1_000, idx)
     for idx in range(6):
         _observe_control_detail(builder, 100 + idx, 10_000 + idx * 10_000)
-    _observe_event(builder, 3, 80_000, EVENT_COMMISSION_PHASE_END, arg2=17, arg3=0)
+    _observe_event(
+        builder, 3, 80_000, EVENT_COMMISSION_PHASE_END, arg2=PHASE_CLOSED_LOOP_ACTIVATION, arg3=0
+    )
     _observe_event(builder, 4, 81_000, EVENT_COMMISSION_ENGINE_TERMINAL, arg2=0, arg3=7)
 
     report = builder.finalize({0: CLOCK_HZ})

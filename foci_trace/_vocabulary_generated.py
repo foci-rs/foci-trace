@@ -9,17 +9,7 @@ PHASE_NAMES: dict[int, str] = {
     6: "CurrentTune",
     7: "CurrentValidate",
     8: "InnerDone",
-    18: "BreakawayProportionalAcquisition",
-    19: "IntegralGainResponseCharacterization",
-    21: "ReversalStandstillRobustnessGate",
-    16: "EncoderAlign",
-    17: "ClosedLoopActivation",
-    26: "GainFloorMeasurement",
-    27: "PositionTune",
-}
-
-BREAKAWAY_PHASE_NAMES: dict[int, str] = {
-    0: "breakaway_probe",
-    1: "proportional_response_discovery",
-    2: "proportional_band_confirmation",
+    9: "EncoderAlign",
+    10: "ClosedLoopActivation",
+    11: "GainFloorMeasurement",
 }

@@ -6,14 +6,15 @@ import struct
 from dataclasses import dataclass
 from typing import Any
 
-from ._vocabulary_generated import BREAKAWAY_PHASE_NAMES, PHASE_NAMES
+from ._legacy_vocabulary import BREAKAWAY_PHASE_NAMES, LEGACY_PHASE_NAMES
+from ._vocabulary_generated import PHASE_NAMES
 from .scored_rest import select_causal_rest_suffixes
 from .velocity_integral import (
     _RAMP_SHAPED_INTEGRAL_SCHEMA_REVISION,
     _RESPONSE_LADDER_INTEGRAL_SCHEMA_REVISIONS,
 )
 
-__all__ = ["BREAKAWAY_PHASE_NAMES", "PHASE_NAMES"]
+__all__ = ["BREAKAWAY_PHASE_NAMES", "LEGACY_PHASE_NAMES", "PHASE_NAMES"]
 
 FRAME_MAGIC = 0x43525446
 PROTOCOL_VERSION_PHYSICAL_EXCURSION_PROBE = 15
