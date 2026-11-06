@@ -22,15 +22,7 @@ CLOCK_HZ = 1_000_000
 SOURCE_KIND_FOCI = 1
 SOURCE_KIND_BOARD = 0
 ENGINE_COMMISSION = 1
-ENGINE_OUTER_TUNE = 4
-PHASE_INNER_DONE = 8
-PHASE_MECHANICAL_ID = 9
-PHASE_BREAKAWAY_PROPORTIONAL_ACQUISITION = 18
 PHASE_CLOSED_LOOP_ACTIVATION = 10
-PHASE_VELOCITY_VALIDATE = 11
-STATUS_ACCEPTED = 0
-STATUS_MECHANICAL_ID_FAILED = 10
-STATUS_VELOCITY_VALIDATION_FAILED = 11
 
 
 def _header(
@@ -239,85 +231,3 @@ def test_partial_capture_reports_caveat_without_crashing() -> None:
     assert "missing phase_end" in text
     assert data["runs"][0]["caveats"]
     assert data["runs"][0]["phases"][0]["critical_samples"] == 3
-
-
-def test_new_run_progress_sequence_skips_mechanical_id_phase() -> None:
-    """New captures never emit MechanicalId: the inner engine ends
-    at InnerDone (phase 8) and a separate outer engine opens its own velocity
-    workflow, BreakawayProportionalAcquisition (phase 18), with phase 9 never
-    appearing and no mechanical_id_summary in the report.
-    """
-    builder = CommissioningCaptureBuilder()
-    _observe_event(builder, 1, 1_000, EVENT_COMMISSION_ENGINE_START, arg2=1, arg3=1)
-    _observe_event(
-        builder,
-        2,
-        2_000,
-        EVENT_COMMISSION_PHASE_START,
-        arg2=PHASE_INNER_DONE,
-        arg3=1,
-    )
-    _observe_event(
-        builder,
-        3,
-        3_000,
-        EVENT_COMMISSION_PHASE_END,
-        arg2=PHASE_INNER_DONE,
-        arg3=STATUS_ACCEPTED,
-    )
-    _observe_event(
-        builder,
-        4,
-        4_000,
-        EVENT_COMMISSION_ENGINE_TERMINAL,
-        arg2=STATUS_ACCEPTED,
-        arg3=1,
-    )
-    _observe_event(
-        builder,
-        5,
-        5_000,
-        EVENT_COMMISSION_ENGINE_START,
-        engine_kind=ENGINE_OUTER_TUNE,
-        arg2=1,
-        arg3=2,
-    )
-    _observe_event(
-        builder,
-        6,
-        6_000,
-        EVENT_COMMISSION_PHASE_START,
-        engine_kind=ENGINE_OUTER_TUNE,
-        arg2=PHASE_BREAKAWAY_PROPORTIONAL_ACQUISITION,
-        arg3=1,
-    )
-    _observe_event(
-        builder,
-        7,
-        7_000,
-        EVENT_COMMISSION_PHASE_END,
-        engine_kind=ENGINE_OUTER_TUNE,
-        arg2=PHASE_BREAKAWAY_PROPORTIONAL_ACQUISITION,
-        arg3=STATUS_ACCEPTED,
-    )
-    _observe_event(
-        builder,
-        8,
-        8_000,
-        EVENT_COMMISSION_ENGINE_TERMINAL,
-        engine_kind=ENGINE_OUTER_TUNE,
-        arg2=STATUS_ACCEPTED,
-        arg3=2,
-    )
-
-    report = builder.finalize({0: CLOCK_HZ})
-    data = commissioning_report_to_json(report)
-
-    phase_ids = [phase["phase_id"] for run in data["runs"] for phase in run["phases"]]
-    assert phase_ids == [PHASE_INNER_DONE, PHASE_BREAKAWAY_PROPORTIONAL_ACQUISITION]
-    assert PHASE_MECHANICAL_ID not in phase_ids
-    assert not any(run["summaries"] for run in data["runs"])
-    assert not report.caveats
-    assert all(not run["caveats"] for run in data["runs"])
-    assert all(not phase["caveats"] for run in data["runs"] for phase in run["phases"])
-    assert all(run["result"] == "accepted" for run in data["runs"])

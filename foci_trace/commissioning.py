@@ -7,14 +7,10 @@ from typing import Any
 
 from .protocol import (
     COMMISSION_STATUS_NAMES,
-    EVENT_COMMISSION_DIAGNOSTIC_WARNING,
     EVENT_COMMISSION_ENGINE_START,
     EVENT_COMMISSION_ENGINE_TERMINAL,
     EVENT_COMMISSION_PHASE_END,
     EVENT_COMMISSION_PHASE_START,
-    EVENT_COMMISSION_RESTORE_DISPOSITION,
-    EVENT_COMMISSION_RESTORE_ERROR_DRIFT,
-    EVENT_COMMISSION_RESTORE_RESULT,
     FRAME_TYPE_EVENT,
     PHASE_NAMES,
     SUBSYSTEM_COMMISSIONING,
@@ -30,13 +26,6 @@ ENGINE_KIND_NAMES = {
     1: "commission",
     2: "calibrate",
     3: "selftest",
-    4: "outer_tune",
-}
-
-SUMMARY_FAMILIES = {
-    EVENT_COMMISSION_RESTORE_RESULT: ("restore_summary", "result"),
-    EVENT_COMMISSION_RESTORE_ERROR_DRIFT: ("restore_summary", "error_drift"),
-    EVENT_COMMISSION_RESTORE_DISPOSITION: ("restore_summary", "disposition"),
 }
 
 
@@ -71,26 +60,6 @@ class CommissioningPhaseSpan:
     caveats: list[str] = field(default_factory=list)
 
 
-@dataclass(frozen=True)
-class CommissioningSummaryFragment:
-    """One compact summary fragment emitted by shared commissioning code."""
-
-    family: str
-    fragment: str
-    summary_seq: int
-    value: int
-    timestamp_ticks: int
-
-
-@dataclass(frozen=True)
-class CommissioningWarning:
-    """One single-frame commissioning diagnostic warning."""
-
-    warning_code: int
-    detail: int
-    timestamp_ticks: int
-
-
 @dataclass
 class CommissioningRun:
     """One commissioning, calibration, selftest, or tune engine run."""
@@ -106,8 +75,6 @@ class CommissioningRun:
     result: str | None = None
     events: list[CommissioningEvent] = field(default_factory=list)
     phases: list[CommissioningPhaseSpan] = field(default_factory=list)
-    summaries: list[CommissioningSummaryFragment] = field(default_factory=list)
-    warnings: list[CommissioningWarning] = field(default_factory=list)
     caveats: list[str] = field(default_factory=list)
 
 
@@ -172,10 +139,6 @@ class CommissioningCaptureBuilder:
             self._observe_phase_end(event)
         elif event.event_id == EVENT_COMMISSION_ENGINE_TERMINAL:
             self._observe_engine_terminal(event)
-        elif event.event_id in SUMMARY_FAMILIES:
-            self._observe_summary(event)
-        elif event.event_id == EVENT_COMMISSION_DIAGNOSTIC_WARNING:
-            self._observe_warning(event)
 
     def observe_critical(
         self,
@@ -299,35 +262,6 @@ class CommissioningCaptureBuilder:
         run.result = _status_name(event.args[2])
         self._active_runs.pop(active_key, None)
 
-    def _observe_summary(self, event: CommissioningEvent) -> None:
-        if len(event.args) < 4:
-            return
-        run = self._current_run(event)
-        run.events.append(event)
-        family, fragment = SUMMARY_FAMILIES[event.event_id]
-        run.summaries.append(
-            CommissioningSummaryFragment(
-                family=family,
-                fragment=fragment,
-                summary_seq=event.args[2],
-                value=event.args[3],
-                timestamp_ticks=event.timestamp_ticks,
-            )
-        )
-
-    def _observe_warning(self, event: CommissioningEvent) -> None:
-        if len(event.args) < 4:
-            return
-        run = self._current_run(event)
-        run.events.append(event)
-        run.warnings.append(
-            CommissioningWarning(
-                warning_code=event.args[2],
-                detail=event.args[3],
-                timestamp_ticks=event.timestamp_ticks,
-            )
-        )
-
     def _current_run(self, event: CommissioningEvent) -> CommissioningRun:
         active_key = _active_key(event)
         if active_key in self._active_runs:
@@ -409,19 +343,6 @@ def format_commissioning_report(report: CommissioningCaptureReport) -> str:
                 lines.append(f"    phase_end t={phase.end_ticks}")
             for caveat in phase.caveats:
                 lines.append(f"    caveat {caveat}")
-        for summary in _group_summaries(run.summaries):
-            fragments = ",".join(fragment["fragment"] for fragment in summary["fragments"])
-            lines.append(
-                "  {family} seq={seq} fragments={fragments}".format(
-                    family=summary["family"],
-                    seq=summary["summary_seq"],
-                    fragments=fragments,
-                )
-            )
-        for warning in run.warnings:
-            lines.append(
-                f"  diagnostic_warning code={warning.warning_code} detail={warning.detail}"
-            )
         if run.terminal_ticks is not None:
             lines.append(f"  engine_terminal t={run.terminal_ticks} result={result}")
         for caveat in run.caveats:
@@ -456,15 +377,6 @@ def commissioning_report_to_json(report: CommissioningCaptureReport) -> dict[str
                         "caveats": list(phase.caveats),
                     }
                     for phase in run.phases
-                ],
-                "summaries": _group_summaries(run.summaries),
-                "warnings": [
-                    {
-                        "warning_code": warning.warning_code,
-                        "detail": warning.detail,
-                        "timestamp_ticks": warning.timestamp_ticks,
-                    }
-                    for warning in run.warnings
                 ],
                 "caveats": list(run.caveats),
             }
@@ -523,26 +435,3 @@ def _count_samples(
             continue
         total += 1
     return total
-
-
-def _group_summaries(summaries: list[CommissioningSummaryFragment]) -> list[dict[str, Any]]:
-    groups: dict[tuple[str, int], list[CommissioningSummaryFragment]] = {}
-    for summary in summaries:
-        groups.setdefault((summary.family, summary.summary_seq), []).append(summary)
-    output: list[dict[str, Any]] = []
-    for (family, summary_seq), fragments in sorted(groups.items()):
-        output.append(
-            {
-                "family": family,
-                "summary_seq": summary_seq,
-                "fragments": [
-                    {
-                        "fragment": fragment.fragment,
-                        "value": fragment.value,
-                        "timestamp_ticks": fragment.timestamp_ticks,
-                    }
-                    for fragment in sorted(fragments, key=lambda item: item.fragment)
-                ],
-            }
-        )
-    return output

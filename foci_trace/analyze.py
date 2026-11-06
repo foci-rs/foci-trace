@@ -34,48 +34,22 @@ from .contour import (
     pair_motor_samples,
 )
 from .protocol import (
-    EVENT_COMMISSION_OUTER_SAFETY_TIMING,
     FLAG_DROP_GAP_BEFORE_THIS_FRAME,
     FRAME_TYPE_CONTROL_DETAIL,
     FRAME_TYPE_CRITICAL,
     FRAME_TYPE_CURRENT_PATH,
     FRAME_TYPE_EVENT,
     FRAME_TYPE_METADATA,
-    FRAME_TYPE_PHASE_ADVANCE,
     FRAME_TYPE_STATUS,
-    FRAME_TYPE_VELOCITY_OBSERVATION,
-    FRAME_TYPE_VELOCITY_SWEEP_EVIDENCE,
-    PROTOCOL_VERSION,
     SOURCE_KIND_BOARD,
     SOURCE_KIND_USB,
-    SUBSYSTEM_COMMISSIONING,
     DecodeError,
     Frame,
-    assemble_breakaway_ticks,
     decode_frame,
 )
-from .robustness_late_tracking import audit_late_tracking
 from .tracking_lag import TrackingLagReport, analyze_tracking_lag, format_tracking_lag
-from .velocity_integral import (
-    audit_integral_reproduction_pair,
-    audit_velocity_integral,
-    unreplayable_integral_report,
-)
-from .velocity_measurement import (
-    BUILD_FEATURE_REST_CHAIN_ON_EVIDENCE,
-    VelocityMeasurementReport,
-    VelocityObservation,
-    analyze_velocity_observations,
-    audit_breakaway_campaign,
-    capture_rule_features,
-    require_int,
-    require_sequence,
-    velocity_report_to_json,
-    verify_scored_rest_selection,
-)
 
 DEFAULT_CLOCK_HZ = 84_000_000
-VELOCITY_REFERENCE_MAX_LEVELS = 8
 DEFAULT_MOTION_GAP_S = 0.08
 DEFAULT_MOTION_MIN_STEPS = 1000
 CRITICAL_GAP_SUSPECT_S = 0.005
@@ -86,85 +60,6 @@ PHASE_POST_WINDOW_S = 0.500
 PHASE_TARGET_MIN_ABS = 100
 PHASE_CRUISE_PLATEAU_FRACTION = 0.90
 PHASE_MIN_EDGE_SAMPLES = 3
-PHASE_ADVANCE_FLAG_NONZERO = 1 << 1
-PHASE_ADVANCE_FLAG_CLAMPED = 1 << 2
-PHASE_ADVANCE_FLAG_GATED = 1 << 4
-PHASE_ADVANCE_FLAG_WRITE_FAILED = 1 << 5
-OUTER_SAFETY_GAP_BOUND_US = 20_000
-OUTER_SAFETY_GAP_REVIEW_US = 15_000
-
-
-def _outer_safety_gap_bin(gap_us: int) -> int | None:
-    if gap_us <= 0 or gap_us > OUTER_SAFETY_GAP_BOUND_US:
-        return None
-    return min((gap_us - 1) // 5_000, 3)
-
-
-def audit_outer_safety_timing(
-    summary: dict[str, object] | None,
-    raw_elapsed_us: list[int],
-    marker_args: list[int] | None,
-) -> dict[str, object]:
-    """Audit firmware timing evidence against the raw-covered observation subset."""
-    if summary is None:
-        mismatches = [] if marker_args is None else ["marker has no canonical timing record"]
-        return {
-            "summary_present": False,
-            "historical_absence_allowed": marker_args is None,
-            "matches_firmware": not mismatches,
-            "mismatches": mismatches,
-        }
-
-    bins = [int(value) for value in require_sequence(summary["bin_counts"])]
-    sample_count = int(summary["sample_count"])
-    zero_count = int(summary["zero_count"])
-    over_bound_count = int(summary["over_bound_count"])
-    max_gap_us = int(summary["max_realized_gap_us"])
-    identity_count = sum(bins) + zero_count + over_bound_count
-    mismatches: list[str] = []
-    if sample_count != identity_count:
-        mismatches.append("sample count differs from firmware bins and fault counts")
-
-    raw_bins = [0, 0, 0, 0]
-    raw_zero = 0
-    raw_over = 0
-    for gap_us in raw_elapsed_us:
-        bin_index = _outer_safety_gap_bin(gap_us)
-        if gap_us == 0:
-            raw_zero += 1
-        elif bin_index is None:
-            raw_over += 1
-        else:
-            raw_bins[bin_index] += 1
-    if any(raw > firmware for raw, firmware in zip(raw_bins, bins, strict=True)):
-        mismatches.append("raw-covered bin count exceeds firmware summary")
-    if raw_zero > zero_count or raw_over > over_bound_count:
-        mismatches.append("raw-covered fault count exceeds firmware summary")
-    if raw_elapsed_us and max(raw_elapsed_us) > max_gap_us:
-        mismatches.append("raw-covered maximum exceeds firmware maximum")
-    if len(raw_elapsed_us) > sample_count:
-        mismatches.append("raw-covered sample count exceeds firmware summary")
-
-    if marker_args is None:
-        mismatches.append("canonical timing record has no event marker")
-    elif marker_args != [int(summary["engine_sequence"]), max_gap_us]:
-        mismatches.append("timing marker differs from canonical record")
-
-    return {
-        "summary_present": True,
-        "historical_absence_allowed": False,
-        "firmware": dict(summary),
-        "gap_headroom_us": OUTER_SAFETY_GAP_BOUND_US - max_gap_us,
-        "reopen_bound": max_gap_us > OUTER_SAFETY_GAP_REVIEW_US,
-        "raw_covered_sample_count": len(raw_elapsed_us),
-        "raw_covered_bin_counts": raw_bins,
-        "raw_covered_zero_count": raw_zero,
-        "raw_covered_over_bound_count": raw_over,
-        "raw_covered_max_gap_us": max(raw_elapsed_us, default=0),
-        "firmware_reported_safety_only": max(0, sample_count - len(raw_elapsed_us)),
-        "matches_firmware": not mismatches,
-        "mismatches": mismatches,
-    }
 
 
 @dataclass
@@ -185,21 +80,6 @@ class CurrentAuthorityReport:
     voltage_rail_samples: int
     adc_i0_delta_range: tuple[int, int] | None
     adc_i1_delta_range: tuple[int, int] | None
-
-
-@dataclass
-class PhaseAdvanceReport:
-    """Runtime phase-advance summary for one motion phase."""
-
-    samples: int
-    counts_range: tuple[int, int]
-    nonzero_samples: int
-    clamped_samples: int
-    gated_samples: int
-    write_failed_samples: int
-    gain_ppm_range: tuple[int, int]
-    max_counts_range: tuple[int, int]
-    deadband_range: tuple[int, int]
 
 
 @dataclass
@@ -237,7 +117,6 @@ class MotionPhaseReport:
     velocity_pidout_target_range: tuple[int, int] | None
     iq_to_actual_abs_median: float | None
     uq_limited_range: tuple[int, int]
-    phase_advance: PhaseAdvanceReport | None = None
     post_discriminator: str | None = None
     kinematic_fallback: bool = False
     phase_boundary_source: str = "kinematic"
@@ -312,11 +191,6 @@ class CaptureAnalysis:
         default_factory=lambda: CommissioningCaptureReport([])
     )
     contour_segments: list[ContourSegmentReport] = field(default_factory=list)
-    velocity_reports: list[VelocityCaptureGroup] = field(default_factory=list)
-    velocity_integral_audits: list[dict[str, object]] = field(default_factory=list)
-    outer_safety_timing_audits: list[dict[str, object]] = field(default_factory=list)
-    robustness_late_tracking_audits: list[dict[str, object]] = field(default_factory=list)
-    breakaway_campaign_audits: list[dict[str, object]] = field(default_factory=list)
     corexy_plus: str | None = None
     corexy_minus: str | None = None
     tracking_lag: TrackingLagReport | None = None
@@ -364,18 +238,6 @@ class _CurrentPathObservation:
 
 
 @dataclass(frozen=True)
-class _PhaseAdvanceObservation:
-    timestamp_ticks: int
-    source_key: tuple[int, int]
-    counts: int
-    flags: int
-    gain_ppm: int
-    max_counts: int
-    deadband: int
-    boot_id: int
-
-
-@dataclass(frozen=True)
 class _PhaseBoundaryObservation:
     timestamp_ticks: int
     channel: int
@@ -405,43 +267,6 @@ class _ControlDetailObservation:
 
 
 @dataclass(frozen=True)
-class _VelocityFrameObservation:
-    timestamp_ticks: int
-    source_index: int
-    observation: VelocityObservation
-    flags: int
-
-
-@dataclass(frozen=True)
-class _VelocitySweepEvidenceFrame:
-    timestamp_ticks: int
-    source_index: int
-    raw_payload: bytes
-    payload: dict[str, object]
-
-
-@dataclass(frozen=True)
-class VelocityCaptureGroup:
-    """Velocity observations correlated to one device, source, and engine run."""
-
-    device_index: int
-    source_index: int
-    serial: str
-    product: str
-    engine_kind: str
-    engine_seq: int | None
-    result: str | None
-    start_ticks: int | None
-    terminal_ticks: int | None
-    saturated_observations: int
-    missing_frames: int
-    sequence_gaps: dict[int, int]
-    trace_drops: int
-    caveats: list[str]
-    report: VelocityMeasurementReport
-
-
-@dataclass(frozen=True)
 class _FittedTransform:
     slope: float
     intercept: float
@@ -458,17 +283,10 @@ class _DeviceState:
     last_status_by_source: dict[tuple[int, int], dict[str, int]] = field(default_factory=dict)
     critical_observations: list[_CriticalObservation] = field(default_factory=list)
     current_path_observations: list[_CurrentPathObservation] = field(default_factory=list)
-    phase_advance_observations: list[_PhaseAdvanceObservation] = field(default_factory=list)
     phase_boundary_observations: list[_PhaseBoundaryObservation] = field(default_factory=list)
     status_observations: list[_StatusObservation] = field(default_factory=list)
     event_drop_gap_ticks: list[tuple[int, int]] = field(default_factory=list)
     control_detail_observations: list[_ControlDetailObservation] = field(default_factory=list)
-    velocity_observations: list[_VelocityFrameObservation] = field(default_factory=list)
-    velocity_sweep_evidence: list[_VelocitySweepEvidenceFrame] = field(default_factory=list)
-    outer_safety_timing_markers: list[tuple[int, int, int, int]] = field(default_factory=list)
-    breakaway_frame_log: list[tuple[int, int, int, bytes, dict[str, object] | None]] = field(
-        default_factory=list
-    )
 
 
 @dataclass(frozen=True)
@@ -750,54 +568,6 @@ def _observe_current_path(
         adc_i0_raw,
         adc_i1_raw,
         boot_id,
-    )
-
-
-def _observe_phase_advance(
-    state: _DeviceState,
-    payload: dict[str, object],
-    timestamp_ticks: int,
-    source_key: tuple[int, int],
-    boot_id: int,
-) -> None:
-    state.phase_advance_observations.append(
-        _PhaseAdvanceObservation(
-            timestamp_ticks=timestamp_ticks,
-            source_key=source_key,
-            counts=int(payload["phase_advance_counts"]),
-            flags=int(payload["phase_advance_flags"]),
-            gain_ppm=int(payload["phase_advance_gain_ppm"]),
-            max_counts=int(payload["phase_advance_max_counts"]),
-            deadband=int(payload["phase_advance_deadband"]),
-            boot_id=boot_id,
-        )
-    )
-
-
-def _observe_velocity_observation(
-    state: _DeviceState,
-    payload: dict[str, object],
-    timestamp_ticks: int,
-    source_index: int,
-) -> None:
-    state.velocity_observations.append(
-        _VelocityFrameObservation(
-            timestamp_ticks=timestamp_ticks,
-            source_index=source_index,
-            observation=VelocityObservation(
-                delta_counts=int(payload["delta_counts"]),
-                elapsed_us=int(payload["elapsed_us"]),
-                direction=int(payload["direction"]),
-                stroke_index=int(payload["stroke_index"]),
-                target_cpms=int(payload["target_counts_per_ms"]),
-                peak_torque_target_abs=(
-                    None
-                    if payload.get("peak_torque_target_abs") is None
-                    else int(payload["peak_torque_target_abs"])
-                ),
-            ),
-            flags=int(payload["flags"]),
-        )
     )
 
 
@@ -1166,14 +936,6 @@ def _rounded_median(values: list[float]) -> float | None:
     return round(median(values), 3)
 
 
-def _rounded_percentile(values: list[float], fraction: float) -> float | None:
-    if not values:
-        return None
-    ordered = sorted(values)
-    index = max(0, min(len(ordered) - 1, math.ceil(fraction * len(ordered)) - 1))
-    return round(ordered[index], 3)
-
-
 def _median_int(values: list[int]) -> int | None:
     if not values:
         return None
@@ -1320,25 +1082,6 @@ def _near_limit_longest_run_s(
     return (longest_end - longest_start) / clock_hz
 
 
-def _phase_advance_report(
-    observations: list[_PhaseAdvanceObservation],
-) -> PhaseAdvanceReport | None:
-    if not observations:
-        return None
-    flags = [sample.flags for sample in observations]
-    return PhaseAdvanceReport(
-        samples=len(observations),
-        counts_range=_range([sample.counts for sample in observations]),
-        nonzero_samples=sum(bool(flag & PHASE_ADVANCE_FLAG_NONZERO) for flag in flags),
-        clamped_samples=sum(bool(flag & PHASE_ADVANCE_FLAG_CLAMPED) for flag in flags),
-        gated_samples=sum(bool(flag & PHASE_ADVANCE_FLAG_GATED) for flag in flags),
-        write_failed_samples=sum(bool(flag & PHASE_ADVANCE_FLAG_WRITE_FAILED) for flag in flags),
-        gain_ppm_range=_range([sample.gain_ppm for sample in observations]),
-        max_counts_range=_range([sample.max_counts for sample in observations]),
-        deadband_range=_range([sample.deadband for sample in observations]),
-    )
-
-
 def _segment_interval_speeds(
     segment_samples: list[_CriticalObservation],
 ) -> list[tuple[int, int, float]]:
@@ -1386,7 +1129,6 @@ class _BootEvidence:
 
     critical: list[_CriticalObservation]
     current_paths: list[_CurrentPathObservation]
-    phase_advances: list[_PhaseAdvanceObservation]
     control_details: list[_ControlDetailObservation]
     phase_boundaries: list[_PhaseBoundaryObservation]
     statuses: list[_StatusObservation]
@@ -1406,7 +1148,6 @@ def _evidence_by_boot(state: _DeviceState) -> list[_BootEvidence]:
         _BootEvidence(
             critical=[obs for obs in state.critical_observations if obs.boot_id == boot_id],
             current_paths=ticks_sorted(state.current_path_observations, boot_id),
-            phase_advances=ticks_sorted(state.phase_advance_observations, boot_id),
             control_details=ticks_sorted(state.control_detail_observations, boot_id),
             phase_boundaries=[
                 obs for obs in state.phase_boundary_observations if obs.boot_id == boot_id
@@ -1561,7 +1302,6 @@ def _kinematic_phase_bounds(
 def _motion_phase_reports(
     observations: list[_CriticalObservation],
     current_paths: list[_CurrentPathObservation],
-    phase_advances: list[_PhaseAdvanceObservation],
     control_details: list[_ControlDetailObservation],
     segment_samples: list[_CriticalObservation],
     transform: _FittedTransform | None,
@@ -1681,12 +1421,6 @@ def _motion_phase_reports(
         phase_current_paths = [
             sample for sample in phase_current_paths if sample.source_key in sample_sources
         ]
-        phase_advance_samples = [
-            sample
-            for sample in phase_advances
-            if sample_start <= sample.timestamp_ticks <= sample_end
-            and sample.source_key in sample_sources
-        ]
         phase_control_details = [
             sample
             for sample in control_details
@@ -1762,7 +1496,6 @@ def _motion_phase_reports(
                 critical = _nearest_critical(source_samples, current_path.timestamp_ticks)
                 if critical.actual_torque != 0:
                     iq_to_actual.append(abs(current_path.foc_iq) / abs(critical.actual_torque))
-        phase_advance = _phase_advance_report(phase_advance_samples)
         post_discriminator = _post_move_discriminator(samples) if name == "post_0_500ms" else None
         reports.append(
             MotionPhaseReport(
@@ -1819,7 +1552,6 @@ def _motion_phase_reports(
                 ),
                 iq_to_actual_abs_median=_rounded_median(iq_to_actual),
                 uq_limited_range=_range([sample.uq_limited for sample in samples]),
-                phase_advance=phase_advance,
                 post_discriminator=post_discriminator,
                 kinematic_fallback=fallback,
                 phase_boundary_source=phase_source,
@@ -1929,7 +1661,6 @@ def _finalize_motion_segments(
         phase_reports = _motion_phase_reports(
             observations,
             current_paths,
-            boot.phase_advances,
             details,
             segment_samples,
             transform,
@@ -1977,436 +1708,6 @@ def _finalize_motion_segments(
                 phase_reports=phase_reports,
             )
         )
-
-
-def _velocity_capture_groups(
-    states: dict[int, _DeviceState], commissioning: CommissioningCaptureReport
-) -> list[VelocityCaptureGroup]:
-    groups: list[VelocityCaptureGroup] = []
-    claimed_observation_ids: set[int] = set()
-    for run_index, run in enumerate(commissioning.runs):
-        state = states.get(run.device_index)
-        if state is None:
-            continue
-        next_start = next(
-            (
-                later.start_ticks
-                for later in commissioning.runs[run_index + 1 :]
-                if later.device_index == run.device_index
-                and later.source_index == run.source_index
-                and later.start_ticks is not None
-            ),
-            None,
-        )
-        start_ticks = run.start_ticks if run.start_ticks is not None else -1
-        matching = [
-            item
-            for item in state.velocity_observations
-            if id(item) not in claimed_observation_ids
-            if item.source_index == run.source_index
-            and item.observation.direction in (-1, 1)
-            and item.timestamp_ticks >= start_ticks
-            and (run.terminal_ticks is None or item.timestamp_ticks <= run.terminal_ticks)
-            and (next_start is None or item.timestamp_ticks < next_start)
-        ]
-        if not matching:
-            continue
-
-        claimed_observation_ids.update(id(item) for item in matching)
-
-        groups.append(
-            VelocityCaptureGroup(
-                device_index=run.device_index,
-                source_index=run.source_index,
-                serial=state.report.serial or state.report.metadata_serial,
-                product=state.report.product,
-                engine_kind=run.engine_kind_name,
-                engine_seq=run.engine_seq,
-                result=run.result,
-                start_ticks=run.start_ticks,
-                terminal_ticks=run.terminal_ticks,
-                saturated_observations=sum(bool(item.flags & 1) for item in matching),
-                missing_frames=state.report.missing_frames,
-                sequence_gaps=dict(state.report.sequence_gaps),
-                trace_drops=state.report.status_deltas.get("dropped_motion_sample_count", 0),
-                caveats=list(run.caveats),
-                report=analyze_velocity_observations(
-                    [item.observation for item in matching],
-                    max_levels=VELOCITY_REFERENCE_MAX_LEVELS,
-                ),
-            )
-        )
-    return groups
-
-
-_REST_SELECTION_OWNERS_WITH_TRACED_RAW_SAMPLES = frozenset({0, 3, 4, 7})
-
-
-def _attach_rest_selection_audit(
-    report: dict[str, object],
-    state: _DeviceState,
-    evidence: list[_VelocitySweepEvidenceFrame],
-    source_index: int,
-    *,
-    integral_rule_contract: bool = False,
-) -> None:
-    """Compare each raw-verifiable Event 151 with the 256 samples before it.
-
-    `rest_selection_verified_count` counts only selections checked against
-    their own traced samples. Owners outside
-    `_REST_SELECTION_OWNERS_WITH_TRACED_RAW_SAMPLES` are counted separately in
-    `rest_selection_raw_unverifiable_count` and never compared against the
-    unrelated window that happens to precede them.
-    """
-    plan = report.get("plan")
-    build_features = (
-        capture_rule_features(plan) if integral_rule_contract and isinstance(plan, dict) else None
-    )
-    rest_walk_revision = build_features is not None and bool(
-        build_features & BUILD_FEATURE_REST_CHAIN_ON_EVIDENCE
-    )
-    mismatches: list[str] = []
-    verified = 0
-    raw_unverifiable = 0
-    for event in evidence:
-        if event.payload.get("record_kind") != "rest_selection":
-            continue
-        if (
-            int(event.payload.get("owner", -1))
-            not in _REST_SELECTION_OWNERS_WITH_TRACED_RAW_SAMPLES
-        ):
-            raw_unverifiable += 1
-            continue
-        observations = [
-            item.observation
-            for item in state.velocity_observations
-            if item.source_index == source_index and item.timestamp_ticks <= event.timestamp_ticks
-        ][-256:]
-        if len(observations) != 256:
-            mismatches.append("scored-rest selection lacks 256 causal raw samples")
-            continue
-        try:
-            verify_scored_rest_selection(
-                observations, event.payload, rest_walk_revision=rest_walk_revision
-            )
-        except ValueError as error:
-            mismatches.append(str(error))
-        else:
-            verified += 1
-    report["rest_selection_verified_count"] = verified
-    report["rest_selection_raw_unverifiable_count"] = raw_unverifiable
-    if mismatches:
-        report["matches_firmware"] = False
-        reported_mismatches = report.setdefault("mismatches", [])
-        if not isinstance(reported_mismatches, list):
-            raise TypeError("audit mismatches must be a list")
-        reported_mismatches.extend(mismatches)
-
-
-def _velocity_integral_audits(states: dict[int, _DeviceState]) -> list[dict[str, object]]:
-    audits: list[dict[str, object]] = []
-    retained_candidates: dict[tuple[int, int], dict[str, object]] = {}
-    for device_index, state in sorted(states.items()):
-        run_sequences = sorted(
-            {
-                int(item.payload["run_sequence"])
-                for item in state.velocity_sweep_evidence
-                if (
-                    str(item.payload.get("record_kind", "")).startswith("integral_")
-                    or (
-                        item.payload.get("record_kind") == "rung_origin_recovery"
-                        and int(item.payload.get("stage", -1)) == 1
-                    )
-                    or (
-                        item.payload.get("record_kind") == "velocity_primitive_current"
-                        and int(item.payload.get("stage", -1)) == 1
-                    )
-                    or (
-                        item.payload.get("record_kind") == "recovery_rest"
-                        and int(item.payload.get("stage", -1)) == 1
-                    )
-                    or (
-                        item.payload.get("record_kind") == "rest_selection"
-                        and int(item.payload.get("stage", -1)) == 1
-                    )
-                )
-                and "run_sequence" in item.payload
-            }
-        )
-        for run_sequence in run_sequences:
-            evidence = [
-                item
-                for item in state.velocity_sweep_evidence
-                if int(item.payload.get("run_sequence", -1)) == run_sequence
-                and (
-                    str(item.payload.get("record_kind", "")).startswith("integral_")
-                    or (
-                        item.payload.get("record_kind") == "rung_origin_recovery"
-                        and int(item.payload.get("stage", -1)) == 1
-                    )
-                    or (
-                        item.payload.get("record_kind") == "velocity_primitive_current"
-                        and int(item.payload.get("stage", -1)) == 1
-                    )
-                    or (
-                        item.payload.get("record_kind") == "recovery_rest"
-                        and int(item.payload.get("stage", -1)) == 1
-                    )
-                    or (
-                        item.payload.get("record_kind") == "rest_selection"
-                        and int(item.payload.get("stage", -1)) == 1
-                    )
-                )
-            ]
-            if not evidence:
-                continue
-            source_indexes = {item.source_index for item in evidence}
-            if len(source_indexes) != 1:
-                report = unreplayable_integral_report(
-                    [(item.raw_payload, item.payload) for item in evidence],
-                    "velocity-integral evidence changed source index",
-                    "velocity-integral run spans more than one source",
-                )
-                report["device_index"] = device_index
-                report["source_index"] = None
-                report["serial"] = state.report.serial or state.report.metadata_serial
-                audits.append(report)
-                continue
-            source_index = next(iter(source_indexes))
-            start = min(item.timestamp_ticks for item in evidence)
-            end = max(item.timestamp_ticks for item in evidence)
-            raw = [
-                item.observation
-                for item in state.velocity_observations
-                if item.source_index == source_index and start <= item.timestamp_ticks <= end
-            ]
-            report = audit_velocity_integral(
-                raw,
-                [(item.raw_payload, item.payload) for item in evidence],
-            )
-            _attach_rest_selection_audit(
-                report,
-                state,
-                evidence,
-                source_index,
-                integral_rule_contract=True,
-            )
-            report["device_index"] = device_index
-            report["source_index"] = source_index
-            report["serial"] = state.report.serial or state.report.metadata_serial
-            candidate_key = (device_index, source_index)
-            terminal = report.get("terminal")
-            if isinstance(terminal, dict):
-                outcome = int(terminal.get("outcome", -1))
-                cause = int(terminal.get("cause", -1))
-                previous = retained_candidates.get(candidate_key)
-                if previous is not None and outcome in (1, 2) and (outcome == 1 or cause == 2):
-                    pair_audit = audit_integral_reproduction_pair(previous, report)
-                    report["reproduction_pair_audit"] = pair_audit
-                    if not pair_audit["matches_firmware"]:
-                        report["matches_firmware"] = False
-                        report["mismatches"].extend(pair_audit["mismatches"])
-                if outcome == 0 or (outcome == 2 and cause == 2):
-                    retained_candidates[candidate_key] = report
-                elif outcome != 4:
-                    retained_candidates.pop(candidate_key, None)
-            audits.append(report)
-    return audits
-
-
-def _breakaway_campaign_phase_start_ticks(
-    commissioning_report: CommissioningCaptureReport,
-    device_index: int,
-    source_index: int,
-    probe_plan_ticks: int,
-) -> int | None:
-    """Find the start of the commissioning phase containing `probe_plan_ticks`.
-
-    Every phase before breakaway (velocity sweep, position tune, ...)
-    legitimately moves the same source and predates the campaign's own probe
-    plan, so bounding a "motion before a plan" search to "anything before
-    this timestamp" would flag ordinary prior-phase motion. Scoping it to
-    *this campaign's own phase* instead (found via `CommissioningRun.phases`,
-    each an observed `[start_ticks, end_ticks)` span) avoids that: only
-    motion inside the same phase the campaign itself ran in can be "before
-    its plan." Returns `None` when no containing phase span is found (an
-    incomplete or unusual capture) so the caller can fall back to skipping
-    the check rather than guessing a bound.
-    """
-    for run in commissioning_report.runs:
-        if run.device_index != device_index or run.source_index != source_index:
-            continue
-        for phase in run.phases:
-            end_ticks = phase.end_ticks if phase.end_ticks is not None else probe_plan_ticks
-            if phase.start_ticks <= probe_plan_ticks <= end_ticks:
-                return phase.start_ticks
-    return None
-
-
-def _breakaway_campaign_audits(
-    states: dict[int, _DeviceState],
-    commissioning_report: CommissioningCaptureReport,
-) -> list[dict[str, object]]:
-    """Independently reconstruct every breakaway campaign in the capture.
-
-    Splits each source's `breakaway_frame_log` into `assemble_breakaway_ticks`
-    bundles, then partitions those ticks into individual campaigns on
-    `probe_plan` (event id 152, always a campaign's first tick) /
-    `campaign_terminal` (event id 159, always a campaign's last tick)
-    boundaries -- a capture can contain more than one campaign if
-    commissioning ran breakaway more than once. `motion_timestamps` for each
-    campaign's "motion before a plan" check is bounded to the campaign's own
-    commissioning phase (see `_breakaway_campaign_phase_start_ticks`), not the
-    whole capture, so an earlier phase's legitimate motion is never
-    misread as premature motion for this campaign.
-    """
-    audits: list[dict[str, object]] = []
-    for device_index, state in sorted(states.items()):
-        by_source: dict[int, list[tuple[int, int, bytes, dict[str, object] | None]]] = {}
-        for (
-            source_index,
-            frame_type,
-            timestamp_ticks,
-            raw_payload,
-            decoded_payload,
-        ) in state.breakaway_frame_log:
-            by_source.setdefault(source_index, []).append(
-                (frame_type, timestamp_ticks, raw_payload, decoded_payload)
-            )
-        for source_index, frames in sorted(by_source.items()):
-            ticks = assemble_breakaway_ticks(
-                frames,
-                protocol_version=state.protocol_version or PROTOCOL_VERSION,
-            )
-            campaigns: list[list[dict[str, object]]] = []
-            current: list[dict[str, object]] = []
-            for tick in ticks:
-                if tick["event_id"] == 152 and current:
-                    campaigns.append(current)
-                    current = []
-                current.append(tick)
-                if tick["event_id"] == 159:
-                    campaigns.append(current)
-                    current = []
-            if current:
-                campaigns.append(current)
-            for campaign_ticks in campaigns:
-                probe_plan_ticks = int(campaign_ticks[0]["timestamp_ticks"])
-                phase_start_ticks = _breakaway_campaign_phase_start_ticks(
-                    commissioning_report, device_index, source_index, probe_plan_ticks
-                )
-                motion_timestamps = (
-                    [
-                        item.timestamp_ticks
-                        for item in state.velocity_observations
-                        if item.source_index == source_index
-                        and phase_start_ticks <= item.timestamp_ticks < probe_plan_ticks
-                    ]
-                    if phase_start_ticks is not None
-                    else None
-                )
-                result = audit_breakaway_campaign(
-                    campaign_ticks, motion_timestamps=motion_timestamps, clock_hz=state.clock_hz
-                )
-                result["device_index"] = device_index
-                result["source_index"] = source_index
-                result["serial"] = state.report.serial or state.report.metadata_serial
-                audits.append(result)
-    return audits
-
-
-def _outer_safety_timing_audits(states: dict[int, _DeviceState]) -> list[dict[str, object]]:
-    audits: list[dict[str, object]] = []
-    for device_index, state in sorted(states.items()):
-        records = [
-            item
-            for item in state.velocity_sweep_evidence
-            if item.payload.get("record_kind") == "outer_safety_timing"
-        ]
-        used_markers: set[int] = set()
-        for record in records:
-            engine_sequence = int(record.payload["engine_sequence"])
-            marker_index = next(
-                (
-                    index
-                    for index, marker in enumerate(state.outer_safety_timing_markers)
-                    if index not in used_markers and marker[2] == engine_sequence
-                ),
-                None,
-            )
-            marker_args = None
-            if marker_index is not None:
-                used_markers.add(marker_index)
-                marker = state.outer_safety_timing_markers[marker_index]
-                marker_args = [marker[2], marker[3]]
-
-            run_sequence = int(record.payload["run_sequence"])
-            related = [
-                item
-                for item in state.velocity_sweep_evidence
-                if item.source_index == record.source_index
-                and int(item.payload.get("run_sequence", -1)) == run_sequence
-                and item.timestamp_ticks <= record.timestamp_ticks
-                and item is not record
-            ]
-            start_ticks = min(
-                (item.timestamp_ticks for item in related),
-                default=record.timestamp_ticks,
-            )
-            raw_elapsed_us = [
-                item.observation.elapsed_us
-                for item in state.velocity_observations
-                if item.source_index == record.source_index
-                and start_ticks <= item.timestamp_ticks <= record.timestamp_ticks
-            ]
-            report = audit_outer_safety_timing(record.payload, raw_elapsed_us, marker_args)
-            report.update(
-                {
-                    "device_index": device_index,
-                    "source_index": record.source_index,
-                    "serial": state.report.serial or state.report.metadata_serial,
-                    "run_sequence": run_sequence,
-                    "engine_sequence": engine_sequence,
-                }
-            )
-            audits.append(report)
-
-        for index, marker in enumerate(state.outer_safety_timing_markers):
-            if index in used_markers:
-                continue
-            report = audit_outer_safety_timing(None, [], [marker[2], marker[3]])
-            report.update(
-                {
-                    "device_index": device_index,
-                    "source_index": marker[1],
-                    "serial": state.report.serial or state.report.metadata_serial,
-                    "engine_sequence": marker[2],
-                }
-            )
-            audits.append(report)
-    return audits
-
-
-def _robustness_late_tracking_audits(
-    states: dict[int, _DeviceState],
-) -> list[dict[str, object]]:
-    audits: list[dict[str, object]] = []
-    for device_index, state in sorted(states.items()):
-        records = [
-            item.payload
-            for item in state.velocity_sweep_evidence
-            if item.payload.get("record_kind") == "robustness_late_tracking"
-        ]
-        if records:
-            audits.append({"device_index": device_index, **audit_late_tracking(records)})
-    return audits
-
-
-def _commissioning_event_source_index(payload: dict[str, object], header_source_index: int) -> int:
-    args = payload.get("args")
-    if isinstance(args, list) and args and payload.get("subsystem_id") == SUBSYSTEM_COMMISSIONING:
-        return int(args[0])
-    return header_source_index
 
 
 def analyze_capture(
@@ -2485,39 +1786,6 @@ def analyze_capture(
                 steady_after_s,
                 header.boot_id,
             )
-        elif header.frame_type == FRAME_TYPE_PHASE_ADVANCE:
-            _observe_phase_advance(
-                state,
-                frame.payload,
-                header.timestamp_ticks,
-                (header.source_kind, header.source_index),
-                header.boot_id,
-            )
-        elif header.frame_type == FRAME_TYPE_VELOCITY_OBSERVATION:
-            _observe_velocity_observation(
-                state,
-                frame.payload,
-                header.timestamp_ticks,
-                header.source_index,
-            )
-        elif header.frame_type == FRAME_TYPE_VELOCITY_SWEEP_EVIDENCE:
-            state.velocity_sweep_evidence.append(
-                _VelocitySweepEvidenceFrame(
-                    timestamp_ticks=header.timestamp_ticks,
-                    source_index=header.source_index,
-                    raw_payload=frame.raw_payload,
-                    payload=frame.payload,
-                )
-            )
-            state.breakaway_frame_log.append(
-                (
-                    header.source_index,
-                    FRAME_TYPE_VELOCITY_SWEEP_EVIDENCE,
-                    header.timestamp_ticks,
-                    frame.raw_payload,
-                    None,
-                )
-            )
         elif header.frame_type == FRAME_TYPE_CONTROL_DETAIL:
             _observe_control_detail(
                 state,
@@ -2533,28 +1801,6 @@ def analyze_capture(
                 frame.payload,
             )
         elif header.frame_type == FRAME_TYPE_EVENT:
-            if (
-                int(frame.payload["event_id"]) == EVENT_COMMISSION_OUTER_SAFETY_TIMING
-                and int(frame.payload["arg_count"]) >= 4
-            ):
-                args = require_sequence(frame.payload["args"])
-                state.outer_safety_timing_markers.append(
-                    (
-                        header.timestamp_ticks,
-                        require_int(args[0]),
-                        require_int(args[2]),
-                        require_int(args[3]),
-                    )
-                )
-            state.breakaway_frame_log.append(
-                (
-                    _commissioning_event_source_index(frame.payload, header.source_index),
-                    FRAME_TYPE_EVENT,
-                    header.timestamp_ticks,
-                    frame.raw_payload,
-                    frame.payload,
-                )
-            )
             if header.flags & FLAG_DROP_GAP_BEFORE_THIS_FRAME:
                 state.event_drop_gap_ticks.append((header.boot_id, header.timestamp_ticks))
             if (
@@ -2622,11 +1868,6 @@ def analyze_capture(
         devices=[states[index].report for index in sorted(states)],
         commissioning=commissioning_report,
         contour_segments=contour_segments,
-        velocity_reports=_velocity_capture_groups(states, commissioning_report),
-        velocity_integral_audits=_velocity_integral_audits(states),
-        outer_safety_timing_audits=_outer_safety_timing_audits(states),
-        robustness_late_tracking_audits=_robustness_late_tracking_audits(states),
-        breakaway_campaign_audits=_breakaway_campaign_audits(states, commissioning_report),
         corexy_plus=corexy_plus,
         corexy_minus=corexy_minus,
         tracking_lag=tracking_lag,
@@ -2654,12 +1895,6 @@ def _range_text(ranges: dict[str, tuple[int, int]], name: str) -> str:
 def _optional_range_text(value: tuple[int, int] | None) -> str:
     if value is None:
         return "n/a"
-    return f"{value[0]}..{value[1]}"
-
-
-def _compact_range_text(value: tuple[int, int]) -> str:
-    if value[0] == value[1]:
-        return str(value[0])
     return f"{value[0]}..{value[1]}"
 
 
@@ -2913,20 +2148,6 @@ def format_summary(
                                 discriminator=phase.post_discriminator or "n/a",
                             )
                         )
-                        if phase.phase_advance is not None:
-                            phase_advance = phase.phase_advance
-                            lines.append(
-                                f"      phase_advance="
-                                f"{_optional_range_text(phase_advance.counts_range)} nonzero="
-                                f"{phase_advance.nonzero_samples}/{phase_advance.samples} "
-                                f"clamped={phase_advance.clamped_samples}/"
-                                f"{phase_advance.samples} gated={phase_advance.gated_samples}/"
-                                f"{phase_advance.samples} write_failed="
-                                f"{phase_advance.write_failed_samples}/{phase_advance.samples} "
-                                f"gain={_compact_range_text(phase_advance.gain_ppm_range)} max="
-                                f"{_compact_range_text(phase_advance.max_counts_range)} "
-                                f"deadband={_compact_range_text(phase_advance.deadband_range)}"
-                            )
     if tracking_lag is not None:
         lines.extend(format_tracking_lag(tracking_lag, mm_per_rev))
     return "\n".join(lines)
@@ -2957,73 +2178,6 @@ def format_analysis(
     commissioning_text = format_commissioning_report(analysis.commissioning)
     if commissioning_text:
         text = "\n".join(part for part in (text, commissioning_text) if part)
-    proportional_lines = []
-    for integral in analysis.velocity_integral_audits:
-        evidence = integral.get("run_evidence", {})
-        masks = evidence.get("eligible_masks", []) if isinstance(evidence, dict) else []
-        plan = integral.get("plan", {})
-        terminal = integral.get("terminal", {})
-        proportional_lines.append(
-            "velocity_integral dev={device} source={source} run={run} "
-            "outcome={outcome} cause={cause} p={p} probe_constrained={probe} "
-            "eligible={eligible} "
-            "proportional_validity={validity} reduced_margin={margin} "
-            "bookend_available={bookends} rest_boundary={boundary} "
-            "matches_firmware={matches}".format(
-                device=integral.get("device_index", "?"),
-                source=integral.get("source_index", "?"),
-                run=integral.get("run_sequence", "?"),
-                outcome=terminal.get("outcome", "?") if isinstance(terminal, dict) else "?",
-                cause=terminal.get("cause", "?") if isinstance(terminal, dict) else "?",
-                p=plan.get("fixed_p", 0) if isinstance(plan, dict) else 0,
-                probe=str(
-                    bool(terminal.get("probe_constrained_test_point", False))
-                    if isinstance(terminal, dict)
-                    else False
-                ).lower(),
-                eligible=masks,
-                validity=evidence.get("directional_validity", [])
-                if isinstance(evidence, dict)
-                else [],
-                margin=str(
-                    bool(evidence.get("reduced_margin", False))
-                    if isinstance(evidence, dict)
-                    else False
-                ).lower(),
-                bookends=[value is not None for value in evidence.get("bookend", [])]
-                if isinstance(evidence, dict)
-                else [],
-                boundary=evidence.get("rest_boundary") if isinstance(evidence, dict) else None,
-                matches=str(bool(integral.get("matches_firmware"))).lower(),
-            )
-        )
-    for timing in analysis.outer_safety_timing_audits:
-        proportional_lines.append(
-            "outer_safety_timing dev={device} source={source} engine={engine} "
-            "max_us={maximum} headroom_us={headroom} reopen_bound={reopen} "
-            "raw_covered={raw} safety_only={safety_only} matches_firmware={matches}".format(
-                device=timing.get("device_index", "?"),
-                source=timing.get("source_index", "?"),
-                engine=timing.get("engine_sequence", "?"),
-                maximum=timing.get("firmware", {}).get("max_realized_gap_us", "?")
-                if isinstance(timing.get("firmware"), dict)
-                else "?",
-                headroom=timing.get("gap_headroom_us", "?"),
-                reopen=str(bool(timing.get("reopen_bound"))).lower(),
-                raw=timing.get("raw_covered_sample_count", 0),
-                safety_only=timing.get("firmware_reported_safety_only", "?"),
-                matches=str(bool(timing.get("matches_firmware"))).lower(),
-            )
-        )
-    for late in analysis.robustness_late_tracking_audits:
-        proportional_lines.append(
-            "robustness_late_tracking dev={device} matches_firmware={matches}".format(
-                device=late["device_index"],
-                matches=str(bool(late["matches_firmware"])).lower(),
-            )
-        )
-    if proportional_lines:
-        text = "\n".join(part for part in (text, *proportional_lines) if part)
     if not include_contour:
         return text
     lines = [text] if text else []
@@ -3106,7 +2260,6 @@ def analysis_to_json(analysis: CaptureAnalysis) -> dict[str, object]:
             for report in analysis.devices
         ],
         "commissioning": commissioning_report_to_json(analysis.commissioning),
-        "breakaway_campaigns": analysis.breakaway_campaign_audits,
         "contour_segments": [
             {
                 "segment_index": segment.segment_index,
@@ -3120,42 +2273,6 @@ def analysis_to_json(analysis: CaptureAnalysis) -> dict[str, object]:
         ],
         "tracking_lag": asdict(analysis.tracking_lag) if analysis.tracking_lag else None,
     }
-
-
-def velocity_analysis_to_json(analysis: CaptureAnalysis) -> dict[str, object]:
-    """Convert velocity measurement groups to deterministic JSON-compatible values."""
-    result = {
-        "outer_safety_timing": analysis.outer_safety_timing_audits,
-        "groups": [
-            {
-                "device_index": group.device_index,
-                "source_index": group.source_index,
-                "serial": group.serial,
-                "product": group.product,
-                "engine_kind": group.engine_kind,
-                "engine_seq": group.engine_seq,
-                "result": group.result,
-                "start_ticks": group.start_ticks,
-                "terminal_ticks": group.terminal_ticks,
-                "saturated_observations": group.saturated_observations,
-                "missing_frames": group.missing_frames,
-                "sequence_gaps": dict(group.sequence_gaps),
-                "trace_drops": group.trace_drops,
-                "caveats": list(group.caveats),
-                "measurement": velocity_report_to_json(group.report),
-            }
-            for group in analysis.velocity_reports
-        ],
-    }
-    if analysis.velocity_integral_audits:
-        result["integral_responses"] = analysis.velocity_integral_audits
-    if analysis.breakaway_campaign_audits:
-        result["breakaway_campaigns"] = analysis.breakaway_campaign_audits
-    if analysis.robustness_late_tracking_audits:
-        result["robustness_late_tracking"] = analysis.robustness_late_tracking_audits
-    if analysis.truncated_tail_bytes:
-        result["truncated_tail_bytes"] = analysis.truncated_tail_bytes
-    return result
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -3194,11 +2311,6 @@ def main(argv: list[str] | None = None) -> int:
         help="emit machine-readable JSON instead of text",
     )
     parser.add_argument(
-        "--velocity-json",
-        metavar="PATH",
-        help="write machine-readable velocity measurement evidence to PATH",
-    )
-    parser.add_argument(
         "--mm-per-rev",
         type=float,
         default=None,
@@ -3232,15 +2344,7 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(str(exc))
         except SystemExit as parser_exc:
             return int(parser_exc.code)
-    if args.velocity_json:
-        try:
-            with open(args.velocity_json, "w", encoding="utf-8") as output:
-                output.write(json.dumps(velocity_analysis_to_json(analysis), sort_keys=True))
-                output.write("\n")
-        except OSError as exc:
-            print(f"failed to write {args.velocity_json}: {exc}", file=sys.stderr)
-            return 2
-    elif args.json:
+    if args.json:
         print(json.dumps(analysis_to_json(analysis), sort_keys=True))
     else:
         print(

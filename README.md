@@ -12,8 +12,8 @@ a development tool for the FOCI firmware, not a supported product.
 
 ## Capture
 
-`foci-trace-capture` is a Rust binary. It reads the trace interface that firmware built with
-the `trace` feature exposes over USB, and writes the frames to a capture file.
+`foci-trace-capture` is a Rust binary. It reads the trace interface that the FOCI firmware
+exposes over USB, and writes the frames to a capture file.
 
 ```sh
 cargo build --release
@@ -37,8 +37,8 @@ The analyzer is a Python package with no dependencies. It needs Python 3.11 or n
 python -m foci_trace.analyze capture.bin
 ```
 
-It prints a summary of the capture: motion segments, tracking lag, and the evidence frames
-from commissioning, breakaway and velocity-integral runs. Run it with `--help` for the
+It prints a summary of the capture: motion segments, tracking lag, and the commissioning
+runs. Run it with `--help` for the
 full option list, including the CoreXY motor selectors.
 
 ## Tests
