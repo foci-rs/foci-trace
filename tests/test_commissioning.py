@@ -22,7 +22,12 @@ CLOCK_HZ = 1_000_000
 SOURCE_KIND_FOCI = 1
 SOURCE_KIND_BOARD = 0
 ENGINE_COMMISSION = 1
+ENGINE_CALIBRATE = 2
+PHASE_ADC_CALIBRATE = 1
+PHASE_INNER_DONE = 8
 PHASE_CLOSED_LOOP_ACTIVATION = 10
+STATUS_ACCEPTED = 0
+STATUS_FAILED = 3
 
 
 def _header(
@@ -231,3 +236,67 @@ def test_partial_capture_reports_caveat_without_crashing() -> None:
     assert "missing phase_end" in text
     assert data["runs"][0]["caveats"]
     assert data["runs"][0]["phases"][0]["critical_samples"] == 3
+
+
+def test_back_to_back_runs_keep_their_own_phases_and_results() -> None:
+    """A commission run followed by a calibrate run are reported as two runs,
+    each with its own phase and the terminal result its own engine reported."""
+    builder = CommissioningCaptureBuilder()
+    _observe_event(builder, 1, 1_000, EVENT_COMMISSION_ENGINE_START, arg2=1, arg3=1)
+    _observe_event(builder, 2, 2_000, EVENT_COMMISSION_PHASE_START, arg2=PHASE_INNER_DONE, arg3=1)
+    _observe_event(
+        builder, 3, 3_000, EVENT_COMMISSION_PHASE_END, arg2=PHASE_INNER_DONE, arg3=STATUS_ACCEPTED
+    )
+    _observe_event(
+        builder, 4, 4_000, EVENT_COMMISSION_ENGINE_TERMINAL, arg2=STATUS_ACCEPTED, arg3=1
+    )
+    _observe_event(
+        builder,
+        5,
+        5_000,
+        EVENT_COMMISSION_ENGINE_START,
+        engine_kind=ENGINE_CALIBRATE,
+        arg2=1,
+        arg3=2,
+    )
+    _observe_event(
+        builder,
+        6,
+        6_000,
+        EVENT_COMMISSION_PHASE_START,
+        engine_kind=ENGINE_CALIBRATE,
+        arg2=PHASE_ADC_CALIBRATE,
+        arg3=1,
+    )
+    _observe_event(
+        builder,
+        7,
+        7_000,
+        EVENT_COMMISSION_PHASE_END,
+        engine_kind=ENGINE_CALIBRATE,
+        arg2=PHASE_ADC_CALIBRATE,
+        arg3=STATUS_FAILED,
+    )
+    _observe_event(
+        builder,
+        8,
+        8_000,
+        EVENT_COMMISSION_ENGINE_TERMINAL,
+        engine_kind=ENGINE_CALIBRATE,
+        arg2=STATUS_FAILED,
+        arg3=2,
+    )
+
+    report = builder.finalize({0: CLOCK_HZ})
+    data = commissioning_report_to_json(report)
+
+    assert [run["engine_kind"] for run in data["runs"]] == ["commission", "calibrate"]
+    assert [run["engine_seq"] for run in data["runs"]] == [1, 2]
+    assert [[phase["phase_id"] for phase in run["phases"]] for run in data["runs"]] == [
+        [PHASE_INNER_DONE],
+        [PHASE_ADC_CALIBRATE],
+    ]
+    assert [run["result_code"] for run in data["runs"]] == [STATUS_ACCEPTED, STATUS_FAILED]
+    assert [run["terminal_ticks"] for run in data["runs"]] == [4_000, 8_000]
+    assert not report.caveats
+    assert all(not run["caveats"] for run in data["runs"])
