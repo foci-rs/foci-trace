@@ -6,7 +6,7 @@ import struct
 from dataclasses import dataclass
 from typing import Any
 
-from ._vocabulary_generated import PHASE_NAMES
+from ._vocabulary_generated import COMMISSION_ERROR_NAMES, PHASE_NAMES
 
 __all__ = ["PHASE_NAMES"]
 
@@ -113,25 +113,10 @@ _ENGINE_KIND_NAMES = {
 }
 
 COMMISSION_STATUS_NAMES = {
+    **COMMISSION_ERROR_NAMES,
     0: "accepted",
     1: "accepted_with_warnings",
     2: "inner_only",
-    3: "spi",
-    4: "adc_fault",
-    5: "coil_fault",
-    6: "phase_fault",
-    7: "encoder_fault",
-    8: "electrical_id_failed",
-    9: "current_validation_failed",
-    10: "mechanical_id_failed",
-    11: "velocity_validation_failed",
-    12: "position_tune_failed",
-    13: "encoder_not_aligned",
-    14: "shutdown",
-    15: "already_running",
-    16: "queue_full",
-    17: "safety_envelope_violation",
-    18: "chip_reset_detected",
 }
 
 

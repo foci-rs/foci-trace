@@ -3,6 +3,7 @@ import struct
 import pytest
 
 from foci_trace.protocol import (
+    COMMISSION_STATUS_NAMES,
     FRAME_TYPE_CONTROL_DETAIL,
     FRAME_TYPE_CONTROL_STATE,
     FRAME_TYPE_CRITICAL,
@@ -537,3 +538,16 @@ def test_retired_frame_type_decodes_as_raw_payload() -> None:
 
     assert frame.header.frame_type == 9
     assert frame.payload == {"raw": payload}
+
+
+def test_commission_status_names_keep_the_status_overlay_and_name_every_error_code() -> None:
+    """Codes 0-2 are the run statuses; every other code, retired ones included, is an error name."""
+    assert COMMISSION_STATUS_NAMES[0] == "accepted"
+    assert COMMISSION_STATUS_NAMES[1] == "accepted_with_warnings"
+    assert COMMISSION_STATUS_NAMES[2] == "inner_only"
+    assert COMMISSION_STATUS_NAMES[3] == "spi"
+    assert COMMISSION_STATUS_NAMES[8] == "electrical_id_failed"
+    assert COMMISSION_STATUS_NAMES[17] == "safety_envelope_violation"
+    assert COMMISSION_STATUS_NAMES[74] == "cancelled"
+    assert COMMISSION_STATUS_NAMES[124] == "discovery_current_guard_status"
+    assert 41 not in COMMISSION_STATUS_NAMES
