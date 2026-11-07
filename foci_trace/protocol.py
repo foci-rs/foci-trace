@@ -6,9 +6,32 @@ import struct
 from dataclasses import dataclass
 from typing import Any
 
-from ._vocabulary_generated import COMMISSION_ERROR_NAMES, PHASE_NAMES
+from ._vocabulary_generated import (
+    COMMISSION_ERROR_NAMES,
+    COMMISSIONING_EVENT_NAMES,
+    EVENT_COMMISSION_ENGINE_START,
+    EVENT_COMMISSION_ENGINE_TERMINAL,
+    EVENT_COMMISSION_PHASE_END,
+    EVENT_COMMISSION_PHASE_START,
+    EVENT_PHASE_BOUNDARY,
+    EVENT_SPI_SAMPLE_DURATION,
+    LEVEL_NAMES,
+    PHASE_NAMES,
+    SUBSYSTEM_COMMISSIONING,
+    SUBSYSTEM_NAMES,
+    SUBSYSTEM_STEP_TIMER,
+    SUBSYSTEM_TMC_CONTROL,
+)
 
-__all__ = ["PHASE_NAMES"]
+# The commissioning event ids are re-exported for `commissioning.py` and the tests; the rest of
+# the generated vocabulary is used here directly.
+__all__ = [
+    "EVENT_COMMISSION_ENGINE_START",
+    "EVENT_COMMISSION_ENGINE_TERMINAL",
+    "EVENT_COMMISSION_PHASE_END",
+    "EVENT_COMMISSION_PHASE_START",
+    "PHASE_NAMES",
+]
 
 FRAME_MAGIC = 0x43525446
 PROTOCOL_VERSION_CRITICAL_FEEDFORWARD_CLAMP_FLAG = 20
@@ -73,38 +96,7 @@ SOURCE_KIND_USB = 2
 
 FLAG_DROP_GAP_BEFORE_THIS_FRAME = 1 << 0
 
-SUBSYSTEM_COMMISSIONING = 7
-SUBSYSTEM_STEP_TIMER = 2
-SUBSYSTEM_TMC_CONTROL = 1
-
-EVENT_COMMISSION_ENGINE_START = 100
-EVENT_COMMISSION_PHASE_START = 101
-EVENT_COMMISSION_PHASE_END = 102
-EVENT_COMMISSION_ENGINE_TERMINAL = 103
-
-EVENT_PHASE_BOUNDARY = 12
-EVENT_SPI_SAMPLE_DURATION = 11
-
-_LEVEL_NAMES = {
-    1: "info",
-    2: "warn",
-    3: "error",
-}
-
 _PHASE_CLASS_NAMES = {0: "accel", 1: "cruise", 2: "decel"}
-
-_SUBSYSTEM_NAMES = {
-    SUBSYSTEM_COMMISSIONING: "commissioning",
-    SUBSYSTEM_STEP_TIMER: "step_timer",
-    SUBSYSTEM_TMC_CONTROL: "tmc_control",
-}
-
-_COMMISSIONING_EVENT_NAMES = {
-    EVENT_COMMISSION_ENGINE_START: "commission_engine_start",
-    EVENT_COMMISSION_PHASE_START: "commission_phase_start",
-    EVENT_COMMISSION_PHASE_END: "commission_phase_end",
-    EVENT_COMMISSION_ENGINE_TERMINAL: "commission_engine_terminal",
-}
 
 _ENGINE_KIND_NAMES = {
     1: "commission",
@@ -370,15 +362,15 @@ def _decode_event(payload: bytes) -> dict[str, Any]:
     decoded_args = list(args[: min(arg_count, 4)])
     decoded = {
         "level": level,
-        "level_name": _LEVEL_NAMES.get(level, f"unknown_{level}"),
+        "level_name": LEVEL_NAMES.get(level, f"unknown_{level}"),
         "subsystem_id": subsystem_id,
-        "subsystem_name": _SUBSYSTEM_NAMES.get(subsystem_id, f"unknown_{subsystem_id}"),
+        "subsystem_name": SUBSYSTEM_NAMES.get(subsystem_id, f"unknown_{subsystem_id}"),
         "event_id": event_id,
         "arg_count": min(arg_count, 4),
         "args": decoded_args,
     }
     if subsystem_id == SUBSYSTEM_COMMISSIONING:
-        decoded["event_name"] = _COMMISSIONING_EVENT_NAMES.get(
+        decoded["event_name"] = COMMISSIONING_EVENT_NAMES.get(
             event_id, f"commission_unknown_{event_id}"
         )
         if len(decoded_args) >= 2:

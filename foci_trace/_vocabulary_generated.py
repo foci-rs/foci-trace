@@ -139,3 +139,39 @@ COMMISSION_ERROR_NAMES: dict[int, str] = {
     123: "discovery_hard_clip",
     124: "discovery_current_guard_status",
 }
+
+SUBSYSTEM_TMC_CONTROL = 1
+SUBSYSTEM_STEP_TIMER = 2
+SUBSYSTEM_USB_TRACE = 3
+SUBSYSTEM_SAFETY_SHUTDOWN = 6
+SUBSYSTEM_COMMISSIONING = 7
+
+EVENT_SPI_SAMPLE_DURATION = 11
+EVENT_PHASE_BOUNDARY = 12
+EVENT_COMMISSION_ENGINE_START = 100
+EVENT_COMMISSION_PHASE_START = 101
+EVENT_COMMISSION_PHASE_END = 102
+EVENT_COMMISSION_ENGINE_TERMINAL = 103
+
+LEVEL_NAMES: dict[int, str] = {
+    1: "info",
+    2: "warn",
+    3: "error",
+}
+
+SUBSYSTEM_NAMES: dict[int, str] = {
+    1: "tmc_control",
+    2: "step_timer",
+    3: "usb_trace",
+    4: "klipper",
+    5: "homing_endstop",
+    6: "safety_shutdown",
+    7: "commissioning",
+}
+
+COMMISSIONING_EVENT_NAMES: dict[int, str] = {
+    100: "commission_engine_start",
+    101: "commission_phase_start",
+    102: "commission_phase_end",
+    103: "commission_engine_terminal",
+}

@@ -286,6 +286,41 @@ def test_decode_spi_sample_duration_event() -> None:
     assert frame.payload["max_spi_sample_cycles"] == 1_210
 
 
+def test_decode_names_every_trace_subsystem_including_retired_and_previously_unnamed() -> None:
+    expected = {
+        1: "tmc_control",
+        2: "step_timer",
+        3: "usb_trace",
+        4: "klipper",
+        5: "homing_endstop",
+        6: "safety_shutdown",
+        7: "commissioning",
+    }
+    for subsystem_id, name in expected.items():
+        payload = struct.pack("<BBHBxxxiiii", 1, subsystem_id, 9999, 0, 0, 0, 0, 0)
+
+        frame = decode_frame(_header(FRAME_TYPE_EVENT, payload) + payload)
+
+        assert frame.payload["subsystem_name"] == name
+
+
+def test_decode_names_every_level_and_keeps_unknown_codes_readable() -> None:
+    for level, name in ((1, "info"), (2, "warn"), (3, "error"), (9, "unknown_9")):
+        payload = struct.pack("<BBHBxxxiiii", level, 1, 9999, 0, 0, 0, 0, 0)
+
+        frame = decode_frame(_header(FRAME_TYPE_EVENT, payload) + payload)
+
+        assert frame.payload["level_name"] == name
+
+
+def test_decode_marks_an_unassigned_subsystem_unknown() -> None:
+    payload = struct.pack("<BBHBxxxiiii", 1, 8, 9999, 0, 0, 0, 0, 0)
+
+    frame = decode_frame(_header(FRAME_TYPE_EVENT, payload) + payload)
+
+    assert frame.payload["subsystem_name"] == "unknown_8"
+
+
 def test_phase_boundary_constants_match_the_firmware_trace_events_table() -> None:
     from foci_trace.protocol import EVENT_PHASE_BOUNDARY, SUBSYSTEM_STEP_TIMER
 
