@@ -943,6 +943,15 @@ def _median_int(values: list[int]) -> int | None:
     return round(median(values))
 
 
+@dataclass(frozen=True)
+class _CurrentPathDeltas:
+    """Current-path ratios and ADC offsets taken at near-limit samples."""
+
+    iq_to_actual: list[float]
+    adc_i0_deltas: list[int]
+    adc_i1_deltas: list[int]
+
+
 def _current_authority_report(
     segment_samples: list[_CriticalObservation],
     segment_details: list[_ControlDetailObservation],
@@ -953,7 +962,7 @@ def _current_authority_report(
     if torque_limit <= 0:
         return None
     threshold = int(torque_limit * 0.8)
-    near_limit_samples = _near_limit_samples(segment_samples, segment_details, threshold)
+    near_limit_samples = _select_near_limit_samples(segment_samples, segment_details, threshold)
     if not near_limit_samples:
         return None
     near_limit_timestamps = {sample.timestamp_ticks for sample, _detail in near_limit_samples}
@@ -991,9 +1000,7 @@ def _current_authority_report(
         if _sign_matches(actual, target):
             sign_agreement += 1
 
-    iq_to_actual, adc_i0_deltas, adc_i1_deltas = _current_path_deltas(
-        segment_samples, segment_current_paths, near_limit_samples
-    )
+    path_deltas = _current_path_deltas(segment_samples, segment_current_paths, near_limit_samples)
 
     return CurrentAuthorityReport(
         near_limit_samples=len(near_limit_samples),
@@ -1003,17 +1010,17 @@ def _current_authority_report(
         actual_to_command_abs_median=_rounded_median(actual_to_command),
         target_to_command_abs_median=_rounded_median(target_to_command),
         actual_to_target_abs_median=_rounded_median(actual_to_target),
-        iq_to_actual_abs_median=_rounded_median(iq_to_actual),
+        iq_to_actual_abs_median=_rounded_median(path_deltas.iq_to_actual),
         uq_limited_range=_range(uq_limited_values),
         uq_delta_range=_range(uq_delta_values),
         uq_to_limit_abs_median=_rounded_median(uq_to_limit),
         voltage_rail_samples=voltage_rail_samples,
-        adc_i0_delta_range=_optional_range(adc_i0_deltas),
-        adc_i1_delta_range=_optional_range(adc_i1_deltas),
+        adc_i0_delta_range=_optional_range(path_deltas.adc_i0_deltas),
+        adc_i1_delta_range=_optional_range(path_deltas.adc_i1_deltas),
     )
 
 
-def _near_limit_samples(
+def _select_near_limit_samples(
     segment_samples: list[_CriticalObservation],
     segment_details: list[_ControlDetailObservation],
     threshold: int,
@@ -1031,7 +1038,7 @@ def _current_path_deltas(
     segment_samples: list[_CriticalObservation],
     segment_current_paths: list[_CurrentPathObservation],
     near_limit_samples: list[tuple[_CriticalObservation, _ControlDetailObservation | None]],
-) -> tuple[list[float], list[int], list[int]]:
+) -> _CurrentPathDeltas:
     iq_to_actual: list[float] = []
     adc_i0_deltas: list[int] = []
     adc_i1_deltas: list[int] = []
@@ -1055,7 +1062,7 @@ def _current_path_deltas(
             adc_i0_deltas.append(current_path.adc_i0_raw - adc_i0_baseline)
         if adc_i1_baseline is not None:
             adc_i1_deltas.append(current_path.adc_i1_raw - adc_i1_baseline)
-    return iq_to_actual, adc_i0_deltas, adc_i1_deltas
+    return _CurrentPathDeltas(iq_to_actual, adc_i0_deltas, adc_i1_deltas)
 
 
 def _near_limit_longest_run_s(
@@ -1320,66 +1327,82 @@ def _kinematic_phase_bounds(
     return cruise_start_tick, cruise_end_tick, degraded
 
 
+@dataclass(frozen=True)
+class _PhaseTraces:
+    """Whole-capture observations that phase windows are sliced from."""
+
+    observations: list[_CriticalObservation]
+    current_paths: list[_CurrentPathObservation]
+    control_details: list[_ControlDetailObservation]
+
+
+@dataclass(frozen=True)
+class _PhaseBoundaryMarkers:
+    """Firmware phase-boundary evidence for one channel."""
+
+    boundaries: list[_PhaseBoundaryObservation]
+    statuses: list[_StatusObservation]
+    event_drop_gap_ticks: list[int]
+    channel: int
+
+
+@dataclass(frozen=True)
+class _PhaseReportContext:
+    """Segment-level values shared by every phase report of a segment."""
+
+    clock_hz: int
+    voltage_limit: int
+    next_segment_start_tick: int | None
+    velocity_tracking_available: bool
+
+
+@dataclass(frozen=True)
+class _PhaseSplitSpec:
+    """One phase window: where its samples come from and how it was bounded."""
+
+    name: str
+    source_samples: list[_CriticalObservation]
+    start: int
+    end: int
+    command_position: int | None
+    include_end: bool
+    kinematic_fallback: bool
+    boundary_source: str
+
+
+@dataclass(frozen=True)
+class _PhaseSelection:
+    """Samples, current paths and control details that fall inside one phase window."""
+
+    samples: list[_CriticalObservation]
+    current_paths: list[_CurrentPathObservation]
+    control_details: list[_ControlDetailObservation]
+
+
 def _motion_phase_reports(
-    observations: list[_CriticalObservation],
-    current_paths: list[_CurrentPathObservation],
-    control_details: list[_ControlDetailObservation],
+    traces: _PhaseTraces,
     segment_samples: list[_CriticalObservation],
     transform: _FittedTransform | None,
-    clock_hz: int,
-    voltage_limit: int,
-    next_segment_start_tick: int | None,
-    velocity_tracking_available: bool,
-    boundary_observations: list[_PhaseBoundaryObservation],
-    status_observations: list[_StatusObservation],
-    event_drop_gap_ticks: list[int],
-    channel: int,
+    context: _PhaseReportContext,
+    markers: _PhaseBoundaryMarkers,
 ) -> list[MotionPhaseReport]:
-    if transform is None or clock_hz <= 0:
+    if transform is None or context.clock_hz <= 0:
         return []
     split_specs = _phase_split_specs(
-        observations,
+        traces.observations,
         segment_samples,
-        clock_hz,
-        next_segment_start_tick,
-        boundary_observations,
-        status_observations,
-        event_drop_gap_ticks,
-        channel,
+        context.clock_hz,
+        context.next_segment_start_tick,
+        markers,
     )
     reports: list[MotionPhaseReport] = []
-    for (
-        name,
-        source_samples,
-        start,
-        end,
-        command_position,
-        include_end,
-        fallback,
-        phase_source,
-    ) in split_specs:
-        if end < start:
+    for spec in split_specs:
+        if spec.end < spec.start:
             continue
-        selected = _select_phase_samples(
-            source_samples, current_paths, control_details, start, end, include_end
-        )
-        if selected is None:
+        selection = _select_phase_samples(spec, traces.current_paths, traces.control_details)
+        if selection is None:
             continue
-        samples, phase_current_paths, phase_control_details = selected
-        reports.append(
-            _build_phase_report(
-                name,
-                samples,
-                phase_current_paths,
-                phase_control_details,
-                transform,
-                command_position,
-                voltage_limit,
-                velocity_tracking_available,
-                fallback,
-                phase_source,
-            )
-        )
+        reports.append(_build_phase_report(spec, selection, transform, context))
     return reports
 
 
@@ -1388,20 +1411,17 @@ def _phase_split_specs(
     segment_samples: list[_CriticalObservation],
     clock_hz: int,
     next_segment_start_tick: int | None,
-    boundary_observations: list[_PhaseBoundaryObservation],
-    status_observations: list[_StatusObservation],
-    event_drop_gap_ticks: list[int],
-    channel: int,
-) -> list[tuple[str, list[_CriticalObservation], int, int, int | None, bool, bool, str]]:
+    markers: _PhaseBoundaryMarkers,
+) -> list[_PhaseSplitSpec]:
     start_tick = segment_samples[0].timestamp_ticks
     end_tick = segment_samples[-1].timestamp_ticks
     edge_ticks = int(PHASE_EDGE_WINDOW_S * clock_hz)
     post_ticks = int(PHASE_POST_WINDOW_S * clock_hz)
     marker_bounds = _marker_based_phase_bounds(
-        boundary_observations,
-        status_observations,
-        event_drop_gap_ticks,
-        channel,
+        markers.boundaries,
+        markers.statuses,
+        markers.event_drop_gap_ticks,
+        markers.channel,
         start_tick,
         end_tick,
     )
@@ -1418,7 +1438,7 @@ def _phase_split_specs(
         cruise_start_tick = min(end_tick, start_tick + edge_ticks)
         cruise_end_tick = max(start_tick, end_tick - edge_ticks)
     split_specs = [
-        (
+        _PhaseSplitSpec(
             "accel",
             segment_samples,
             start_tick,
@@ -1428,7 +1448,7 @@ def _phase_split_specs(
             degraded,
             boundary_source,
         ),
-        (
+        _PhaseSplitSpec(
             "cruise",
             segment_samples,
             cruise_start_tick,
@@ -1438,7 +1458,7 @@ def _phase_split_specs(
             degraded,
             boundary_source,
         ),
-        (
+        _PhaseSplitSpec(
             "decel",
             segment_samples,
             cruise_end_tick,
@@ -1453,7 +1473,7 @@ def _phase_split_specs(
     if next_segment_start_tick is not None:
         post_end_tick = min(post_end_tick, next_segment_start_tick - 1)
     split_specs.append(
-        (
+        _PhaseSplitSpec(
             "post_0_500ms",
             observations,
             end_tick + 1,
@@ -1468,21 +1488,14 @@ def _phase_split_specs(
 
 
 def _select_phase_samples(
-    source_samples: list[_CriticalObservation],
+    spec: _PhaseSplitSpec,
     current_paths: list[_CurrentPathObservation],
     control_details: list[_ControlDetailObservation],
-    start: int,
-    end: int,
-    include_end: bool,
-) -> (
-    tuple[
-        list[_CriticalObservation],
-        list[_CurrentPathObservation],
-        list[_ControlDetailObservation],
-    ]
-    | None
-):
-    if include_end:
+) -> _PhaseSelection | None:
+    source_samples = spec.source_samples
+    start = spec.start
+    end = spec.end
+    if spec.include_end:
         samples = [sample for sample in source_samples if start <= sample.timestamp_ticks <= end]
         phase_current_paths = [
             sample for sample in current_paths if start <= sample.timestamp_ticks <= end
@@ -1506,7 +1519,7 @@ def _select_phase_samples(
         if sample_start <= sample.timestamp_ticks <= sample_end
         and sample.source_key in sample_sources
     ]
-    return samples, phase_current_paths, phase_control_details
+    return _PhaseSelection(samples, phase_current_paths, phase_control_details)
 
 
 def _phase_iq_to_actual(
@@ -1532,17 +1545,20 @@ def _phase_iq_to_actual(
 
 
 def _build_phase_report(
-    name: str,
-    samples: list[_CriticalObservation],
-    phase_current_paths: list[_CurrentPathObservation],
-    phase_control_details: list[_ControlDetailObservation],
+    spec: _PhaseSplitSpec,
+    selection: _PhaseSelection,
     transform: _FittedTransform,
-    command_position: int | None,
-    voltage_limit: int,
-    velocity_tracking_available: bool,
-    kinematic_fallback: bool,
-    phase_boundary_source: str,
+    context: _PhaseReportContext,
 ) -> MotionPhaseReport:
+    name = spec.name
+    command_position = spec.command_position
+    samples = selection.samples
+    phase_current_paths = selection.current_paths
+    phase_control_details = selection.control_details
+    voltage_limit = context.voltage_limit
+    velocity_tracking_available = context.velocity_tracking_available
+    kinematic_fallback = spec.kinematic_fallback
+    phase_boundary_source = spec.boundary_source
     residuals = [_fitted_residual(sample, transform, command_position) for sample in samples]
     rms, peak = _residual_stats(residuals)
     actual_to_target = [
@@ -1754,19 +1770,21 @@ def _finalize_motion_segments(
             for detail in segment_details
         )
         phase_reports = _motion_phase_reports(
-            observations,
-            current_paths,
-            details,
+            _PhaseTraces(observations, current_paths, details),
             segment_samples,
             transform,
-            state.clock_hz,
-            voltage_limit,
-            motion_group.next_start_tick,
-            velocity_tracking_available,
-            boot.phase_boundaries,
-            boot.statuses,
-            boot.event_drop_gap_ticks,
-            source_key[1],
+            _PhaseReportContext(
+                state.clock_hz,
+                voltage_limit,
+                motion_group.next_start_tick,
+                velocity_tracking_available,
+            ),
+            _PhaseBoundaryMarkers(
+                boot.phase_boundaries,
+                boot.statuses,
+                boot.event_drop_gap_ticks,
+                source_key[1],
+            ),
         )
         state.report.motion_segments.append(
             MotionSegmentReport(
@@ -1900,13 +1918,20 @@ def _observe_firmware_frame(
         _observe_event_frame(state, record, frame, commissioning)
 
 
+@dataclass(frozen=True)
+class _MotionThresholds:
+    """Gap and minimum-step thresholds that define a motion segment."""
+
+    gap_s: float
+    min_steps: int
+
+
 def _contour_segment_reports(
     states: dict[int, _DeviceState],
     corexy_plus: str | None,
     corexy_minus: str | None,
     contour_pair_tolerance_ms: float,
-    motion_gap_s: float,
-    motion_min_steps: int,
+    thresholds: _MotionThresholds,
 ) -> list[ContourSegmentReport]:
     contour_segments: list[ContourSegmentReport] = []
     if corexy_plus is not None or corexy_minus is not None:
@@ -1922,11 +1947,11 @@ def _contour_segment_reports(
         )
         pair_groups = contour_pair_groups(
             pairs,
-            gap_ns=int(motion_gap_s * 1_000_000_000),
-            min_delta=float(motion_min_steps),
+            gap_ns=int(thresholds.gap_s * 1_000_000_000),
+            min_delta=float(thresholds.min_steps),
         )
-        plus_spans = _motion_segment_spans(plus_state, motion_gap_s, motion_min_steps)
-        minus_spans = _motion_segment_spans(minus_state, motion_gap_s, motion_min_steps)
+        plus_spans = _motion_segment_spans(plus_state, thresholds.gap_s, thresholds.min_steps)
+        minus_spans = _motion_segment_spans(minus_state, thresholds.gap_s, thresholds.min_steps)
         for segment_index, pair_group in enumerate(pair_groups):
             relevant_segments = _contour_group_segments(pair_group, plus_spans, minus_spans)
             contour_segments.append(
@@ -1984,8 +2009,7 @@ def analyze_capture(
         corexy_plus,
         corexy_minus,
         contour_pair_tolerance_ms,
-        motion_gap_s,
-        motion_min_steps,
+        _MotionThresholds(motion_gap_s, motion_min_steps),
     )
     tracking_lag: TrackingLagReport | None = None
     if decoded_frames:
