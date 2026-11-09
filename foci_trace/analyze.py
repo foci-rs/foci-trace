@@ -945,8 +945,6 @@ def _median_int(values: list[int]) -> int | None:
 
 @dataclass(frozen=True)
 class _CurrentPathDeltas:
-    """Current-path ratios and ADC offsets taken at near-limit samples."""
-
     iq_to_actual: list[float]
     adc_i0_deltas: list[int]
     adc_i1_deltas: list[int]
@@ -1329,8 +1327,6 @@ def _kinematic_phase_bounds(
 
 @dataclass(frozen=True)
 class _PhaseTraces:
-    """Whole-capture observations that phase windows are sliced from."""
-
     observations: list[_CriticalObservation]
     current_paths: list[_CurrentPathObservation]
     control_details: list[_ControlDetailObservation]
@@ -1338,8 +1334,6 @@ class _PhaseTraces:
 
 @dataclass(frozen=True)
 class _PhaseBoundaryMarkers:
-    """Firmware phase-boundary evidence for one channel."""
-
     boundaries: list[_PhaseBoundaryObservation]
     statuses: list[_StatusObservation]
     event_drop_gap_ticks: list[int]
@@ -1348,8 +1342,6 @@ class _PhaseBoundaryMarkers:
 
 @dataclass(frozen=True)
 class _PhaseReportContext:
-    """Segment-level values shared by every phase report of a segment."""
-
     clock_hz: int
     voltage_limit: int
     next_segment_start_tick: int | None
@@ -1358,8 +1350,6 @@ class _PhaseReportContext:
 
 @dataclass(frozen=True)
 class _PhaseSplitSpec:
-    """One phase window: where its samples come from and how it was bounded."""
-
     name: str
     source_samples: list[_CriticalObservation]
     start: int
@@ -1372,8 +1362,6 @@ class _PhaseSplitSpec:
 
 @dataclass(frozen=True)
 class _PhaseSelection:
-    """Samples, current paths and control details that fall inside one phase window."""
-
     samples: list[_CriticalObservation]
     current_paths: list[_CurrentPathObservation]
     control_details: list[_ControlDetailObservation]
@@ -1492,16 +1480,19 @@ def _select_phase_samples(
     current_paths: list[_CurrentPathObservation],
     control_details: list[_ControlDetailObservation],
 ) -> _PhaseSelection | None:
-    source_samples = spec.source_samples
     start = spec.start
     end = spec.end
     if spec.include_end:
-        samples = [sample for sample in source_samples if start <= sample.timestamp_ticks <= end]
+        samples = [
+            sample for sample in spec.source_samples if start <= sample.timestamp_ticks <= end
+        ]
         phase_current_paths = [
             sample for sample in current_paths if start <= sample.timestamp_ticks <= end
         ]
     else:
-        samples = [sample for sample in source_samples if start <= sample.timestamp_ticks < end]
+        samples = [
+            sample for sample in spec.source_samples if start <= sample.timestamp_ticks < end
+        ]
         phase_current_paths = [
             sample for sample in current_paths if start <= sample.timestamp_ticks < end
         ]
@@ -1550,16 +1541,10 @@ def _build_phase_report(
     transform: _FittedTransform,
     context: _PhaseReportContext,
 ) -> MotionPhaseReport:
-    name = spec.name
-    command_position = spec.command_position
     samples = selection.samples
-    phase_current_paths = selection.current_paths
-    phase_control_details = selection.control_details
     voltage_limit = context.voltage_limit
     velocity_tracking_available = context.velocity_tracking_available
-    kinematic_fallback = spec.kinematic_fallback
-    phase_boundary_source = spec.boundary_source
-    residuals = [_fitted_residual(sample, transform, command_position) for sample in samples]
+    residuals = [_fitted_residual(sample, transform, spec.command_position) for sample in samples]
     rms, peak = _residual_stats(residuals)
     actual_to_target = [
         abs(sample.actual_torque) / abs(sample.torque_target)
@@ -1613,10 +1598,10 @@ def _build_phase_report(
         if velocity_tracking_available
         else []
     )
-    iq_to_actual = _phase_iq_to_actual(samples, phase_current_paths)
-    post_discriminator = _post_move_discriminator(samples) if name == "post_0_500ms" else None
+    iq_to_actual = _phase_iq_to_actual(samples, selection.current_paths)
+    post_discriminator = _post_move_discriminator(samples) if spec.name == "post_0_500ms" else None
     return MotionPhaseReport(
-        name=name,
+        name=spec.name,
         critical_samples=len(samples),
         fitted_error_rms_steps=rms,
         fitted_error_peak_steps=peak,
@@ -1654,20 +1639,20 @@ def _build_phase_report(
             velocity_actual_to_effective_target
         ),
         velocity_pidin_target_range=(
-            _optional_range([sample.velocity_pidin_target for sample in phase_control_details])
+            _optional_range([sample.velocity_pidin_target for sample in selection.control_details])
             if velocity_tracking_available
             else None
         ),
         velocity_pidout_target_range=(
-            _optional_range([sample.velocity_pidout_target for sample in phase_control_details])
+            _optional_range([sample.velocity_pidout_target for sample in selection.control_details])
             if velocity_tracking_available
             else None
         ),
         iq_to_actual_abs_median=_rounded_median(iq_to_actual),
         uq_limited_range=_range([sample.uq_limited for sample in samples]),
         post_discriminator=post_discriminator,
-        kinematic_fallback=kinematic_fallback,
-        phase_boundary_source=phase_boundary_source,
+        kinematic_fallback=spec.kinematic_fallback,
+        phase_boundary_source=spec.boundary_source,
     )
 
 
@@ -1920,8 +1905,6 @@ def _observe_firmware_frame(
 
 @dataclass(frozen=True)
 class _MotionThresholds:
-    """Gap and minimum-step thresholds that define a motion segment."""
-
     gap_s: float
     min_steps: int
 
