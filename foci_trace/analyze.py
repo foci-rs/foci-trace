@@ -18,6 +18,7 @@ from .capture_file import (
     RECORD_TYPE_DEVICE_TABLE,
     RECORD_TYPE_FIRMWARE_FRAME,
     CaptureReader,
+    CaptureRecord,
 )
 from .commissioning import (
     CommissioningCaptureBuilder,
@@ -1804,6 +1805,142 @@ def _finalize_motion_segments(
         )
 
 
+def _observe_event_frame(
+    state: _DeviceState,
+    record: CaptureRecord,
+    frame: Frame,
+    commissioning: CommissioningCaptureBuilder,
+) -> None:
+    header = frame.header
+    if header.flags & FLAG_DROP_GAP_BEFORE_THIS_FRAME:
+        state.event_drop_gap_ticks.append((header.boot_id, header.timestamp_ticks))
+    if (
+        frame.payload.get("event_name") == "phase_boundary"
+        and "phase_boundary_channel" in frame.payload
+    ):
+        state.phase_boundary_observations.append(
+            _PhaseBoundaryObservation(
+                timestamp_ticks=header.timestamp_ticks,
+                channel=int(frame.payload["phase_boundary_channel"]),
+                old_class=int(frame.payload["args"][1]),
+                new_class=int(frame.payload["args"][2]),
+                boot_id=header.boot_id,
+            )
+        )
+    commissioning.observe_event(record.device_index, header, frame.payload)
+
+
+def _observe_firmware_frame(
+    state: _DeviceState,
+    record: CaptureRecord,
+    frame: Frame,
+    commissioning: CommissioningCaptureBuilder,
+    steady_after_s: float,
+) -> None:
+    header = frame.header
+    if state.protocol_version is None:
+        state.protocol_version = header.protocol_version
+    state.report.frame_counts[header.frame_type] = (
+        state.report.frame_counts.get(header.frame_type, 0) + 1
+    )
+    state.report.steady_after_s = steady_after_s
+    if state.first_timestamp is None:
+        state.first_timestamp = header.timestamp_ticks
+    _observe_sequence(state, header.sequence)
+    if header.frame_type == FRAME_TYPE_METADATA:
+        _observe_metadata(state, frame.payload)
+    elif header.frame_type == FRAME_TYPE_STATUS:
+        _observe_status(
+            state,
+            (header.source_kind, header.source_index),
+            frame.payload,
+            header.timestamp_ticks,
+            header.boot_id,
+        )
+    elif header.frame_type == FRAME_TYPE_CRITICAL:
+        _observe_critical(
+            state,
+            frame.payload,
+            header.timestamp_ticks,
+            (header.source_kind, header.source_index),
+            record.host_recv_ns,
+            steady_after_s,
+            header.boot_id,
+        )
+        commissioning.observe_critical(
+            record.device_index,
+            header.source_index,
+            header.timestamp_ticks,
+            frame.payload,
+        )
+    elif header.frame_type == FRAME_TYPE_CURRENT_PATH:
+        _observe_current_path(
+            state,
+            frame.payload,
+            header.timestamp_ticks,
+            (header.source_kind, header.source_index),
+            steady_after_s,
+            header.boot_id,
+        )
+    elif header.frame_type == FRAME_TYPE_CONTROL_DETAIL:
+        _observe_control_detail(
+            state,
+            frame.payload,
+            header.timestamp_ticks,
+            (header.source_kind, header.source_index),
+            header.boot_id,
+        )
+        commissioning.observe_control_detail(
+            record.device_index,
+            header.source_index,
+            header.timestamp_ticks,
+            frame.payload,
+        )
+    elif header.frame_type == FRAME_TYPE_EVENT:
+        _observe_event_frame(state, record, frame, commissioning)
+
+
+def _contour_segment_reports(
+    states: dict[int, _DeviceState],
+    corexy_plus: str | None,
+    corexy_minus: str | None,
+    contour_pair_tolerance_ms: float,
+    motion_gap_s: float,
+    motion_min_steps: int,
+) -> list[ContourSegmentReport]:
+    contour_segments: list[ContourSegmentReport] = []
+    if corexy_plus is not None or corexy_minus is not None:
+        if corexy_plus is None or corexy_minus is None:
+            raise ValueError("both corexy_plus and corexy_minus are required")
+        plus_state = _select_state_by_serial(states, corexy_plus)
+        minus_state = _select_state_by_serial(states, corexy_minus)
+        tolerance_ns = int(contour_pair_tolerance_ms * 1_000_000)
+        pairs = pair_motor_samples(
+            _motor_samples(plus_state),
+            _motor_samples(minus_state),
+            tolerance_ns=tolerance_ns,
+        )
+        pair_groups = contour_pair_groups(
+            pairs,
+            gap_ns=int(motion_gap_s * 1_000_000_000),
+            min_delta=float(motion_min_steps),
+        )
+        plus_spans = _motion_segment_spans(plus_state, motion_gap_s, motion_min_steps)
+        minus_spans = _motion_segment_spans(minus_state, motion_gap_s, motion_min_steps)
+        for segment_index, pair_group in enumerate(pair_groups):
+            relevant_segments = _contour_group_segments(pair_group, plus_spans, minus_spans)
+            contour_segments.append(
+                contour_segment_report(
+                    segment_index,
+                    pair_group,
+                    position_trace_gap=_contour_position_trace_gap(relevant_segments),
+                    support_trace_gap=_contour_support_trace_gap(relevant_segments),
+                    post_discriminator=_contour_post_discriminator(relevant_segments),
+                )
+            )
+    return contour_segments
+
+
 def analyze_capture(
     source: BinaryIO | io.BytesIO,
     steady_after_s: float = 10.0,
@@ -1835,119 +1972,21 @@ def analyze_capture(
             state.report.decode_errors += 1
             continue
         decoded_frames.append((record.device_index, frame))
-        header = frame.header
-        if state.protocol_version is None:
-            state.protocol_version = header.protocol_version
-        state.report.frame_counts[header.frame_type] = (
-            state.report.frame_counts.get(header.frame_type, 0) + 1
-        )
-        state.report.steady_after_s = steady_after_s
-        if state.first_timestamp is None:
-            state.first_timestamp = header.timestamp_ticks
-        _observe_sequence(state, header.sequence)
-        if header.frame_type == FRAME_TYPE_METADATA:
-            _observe_metadata(state, frame.payload)
-        elif header.frame_type == FRAME_TYPE_STATUS:
-            _observe_status(
-                state,
-                (header.source_kind, header.source_index),
-                frame.payload,
-                header.timestamp_ticks,
-                header.boot_id,
-            )
-        elif header.frame_type == FRAME_TYPE_CRITICAL:
-            _observe_critical(
-                state,
-                frame.payload,
-                header.timestamp_ticks,
-                (header.source_kind, header.source_index),
-                record.host_recv_ns,
-                steady_after_s,
-                header.boot_id,
-            )
-            commissioning.observe_critical(
-                record.device_index,
-                header.source_index,
-                header.timestamp_ticks,
-                frame.payload,
-            )
-        elif header.frame_type == FRAME_TYPE_CURRENT_PATH:
-            _observe_current_path(
-                state,
-                frame.payload,
-                header.timestamp_ticks,
-                (header.source_kind, header.source_index),
-                steady_after_s,
-                header.boot_id,
-            )
-        elif header.frame_type == FRAME_TYPE_CONTROL_DETAIL:
-            _observe_control_detail(
-                state,
-                frame.payload,
-                header.timestamp_ticks,
-                (header.source_kind, header.source_index),
-                header.boot_id,
-            )
-            commissioning.observe_control_detail(
-                record.device_index,
-                header.source_index,
-                header.timestamp_ticks,
-                frame.payload,
-            )
-        elif header.frame_type == FRAME_TYPE_EVENT:
-            if header.flags & FLAG_DROP_GAP_BEFORE_THIS_FRAME:
-                state.event_drop_gap_ticks.append((header.boot_id, header.timestamp_ticks))
-            if (
-                frame.payload.get("event_name") == "phase_boundary"
-                and "phase_boundary_channel" in frame.payload
-            ):
-                state.phase_boundary_observations.append(
-                    _PhaseBoundaryObservation(
-                        timestamp_ticks=header.timestamp_ticks,
-                        channel=int(frame.payload["phase_boundary_channel"]),
-                        old_class=int(frame.payload["args"][1]),
-                        new_class=int(frame.payload["args"][2]),
-                        boot_id=header.boot_id,
-                    )
-                )
-            commissioning.observe_event(record.device_index, header, frame.payload)
-
+        _observe_firmware_frame(state, record, frame, commissioning, steady_after_s)
     for state in states.values():
         _finalize_status(state)
         _finalize_motion_segments(state, motion_gap_s, motion_min_steps)
     commissioning_report = commissioning.finalize(
         {index: state.clock_hz for index, state in states.items()}
     )
-    contour_segments: list[ContourSegmentReport] = []
-    if corexy_plus is not None or corexy_minus is not None:
-        if corexy_plus is None or corexy_minus is None:
-            raise ValueError("both corexy_plus and corexy_minus are required")
-        plus_state = _select_state_by_serial(states, corexy_plus)
-        minus_state = _select_state_by_serial(states, corexy_minus)
-        tolerance_ns = int(contour_pair_tolerance_ms * 1_000_000)
-        pairs = pair_motor_samples(
-            _motor_samples(plus_state),
-            _motor_samples(minus_state),
-            tolerance_ns=tolerance_ns,
-        )
-        pair_groups = contour_pair_groups(
-            pairs,
-            gap_ns=int(motion_gap_s * 1_000_000_000),
-            min_delta=float(motion_min_steps),
-        )
-        plus_spans = _motion_segment_spans(plus_state, motion_gap_s, motion_min_steps)
-        minus_spans = _motion_segment_spans(minus_state, motion_gap_s, motion_min_steps)
-        for segment_index, pair_group in enumerate(pair_groups):
-            relevant_segments = _contour_group_segments(pair_group, plus_spans, minus_spans)
-            contour_segments.append(
-                contour_segment_report(
-                    segment_index,
-                    pair_group,
-                    position_trace_gap=_contour_position_trace_gap(relevant_segments),
-                    support_trace_gap=_contour_support_trace_gap(relevant_segments),
-                    post_discriminator=_contour_post_discriminator(relevant_segments),
-                )
-            )
+    contour_segments = _contour_segment_reports(
+        states,
+        corexy_plus,
+        corexy_minus,
+        contour_pair_tolerance_ms,
+        motion_gap_s,
+        motion_min_steps,
+    )
     tracking_lag: TrackingLagReport | None = None
     if decoded_frames:
         clock_hz_by_device = {index: state.clock_hz for index, state in states.items()}
