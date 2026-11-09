@@ -952,12 +952,7 @@ def _current_authority_report(
     if torque_limit <= 0:
         return None
     threshold = int(torque_limit * 0.8)
-    near_limit_samples: list[tuple[_CriticalObservation, _ControlDetailObservation | None]] = []
-    for sample in segment_samples:
-        if abs(sample.torque_target) < threshold:
-            continue
-        detail = _nearest_control_detail(segment_details, sample.timestamp_ticks)
-        near_limit_samples.append((sample, detail))
+    near_limit_samples = _near_limit_samples(segment_samples, segment_details, threshold)
     if not near_limit_samples:
         return None
     near_limit_timestamps = {sample.timestamp_ticks for sample, _detail in near_limit_samples}
@@ -969,15 +964,10 @@ def _current_authority_report(
     actual_to_command: list[float] = []
     target_to_command: list[float] = []
     actual_to_target: list[float] = []
-    iq_to_actual: list[float] = []
     uq_to_limit: list[float] = []
     uq_limited_values: list[int] = []
     uq_delta_values: list[int] = []
-    adc_i0_deltas: list[int] = []
-    adc_i1_deltas: list[int] = []
     sign_agreement = 0
-    adc_i0_baseline = _median_int([sample.adc_i0_raw for sample in segment_current_paths])
-    adc_i1_baseline = _median_int([sample.adc_i1_raw for sample in segment_current_paths])
     voltage_limit = max((detail.voltage_limit for detail in segment_details), default=0)
     voltage_threshold = int(voltage_limit * 0.98)
     voltage_rail_samples = 0
@@ -1000,6 +990,52 @@ def _current_authority_report(
         if _sign_matches(actual, target):
             sign_agreement += 1
 
+    iq_to_actual, adc_i0_deltas, adc_i1_deltas = _current_path_deltas(
+        segment_samples, segment_current_paths, near_limit_samples
+    )
+
+    return CurrentAuthorityReport(
+        near_limit_samples=len(near_limit_samples),
+        near_limit_sample_coverage=near_limit_sample_coverage,
+        near_limit_longest_run_s=near_limit_longest_run_s,
+        sign_agreement_samples=sign_agreement,
+        actual_to_command_abs_median=_rounded_median(actual_to_command),
+        target_to_command_abs_median=_rounded_median(target_to_command),
+        actual_to_target_abs_median=_rounded_median(actual_to_target),
+        iq_to_actual_abs_median=_rounded_median(iq_to_actual),
+        uq_limited_range=_range(uq_limited_values),
+        uq_delta_range=_range(uq_delta_values),
+        uq_to_limit_abs_median=_rounded_median(uq_to_limit),
+        voltage_rail_samples=voltage_rail_samples,
+        adc_i0_delta_range=_optional_range(adc_i0_deltas),
+        adc_i1_delta_range=_optional_range(adc_i1_deltas),
+    )
+
+
+def _near_limit_samples(
+    segment_samples: list[_CriticalObservation],
+    segment_details: list[_ControlDetailObservation],
+    threshold: int,
+) -> list[tuple[_CriticalObservation, _ControlDetailObservation | None]]:
+    near_limit_samples: list[tuple[_CriticalObservation, _ControlDetailObservation | None]] = []
+    for sample in segment_samples:
+        if abs(sample.torque_target) < threshold:
+            continue
+        detail = _nearest_control_detail(segment_details, sample.timestamp_ticks)
+        near_limit_samples.append((sample, detail))
+    return near_limit_samples
+
+
+def _current_path_deltas(
+    segment_samples: list[_CriticalObservation],
+    segment_current_paths: list[_CurrentPathObservation],
+    near_limit_samples: list[tuple[_CriticalObservation, _ControlDetailObservation | None]],
+) -> tuple[list[float], list[int], list[int]]:
+    iq_to_actual: list[float] = []
+    adc_i0_deltas: list[int] = []
+    adc_i1_deltas: list[int] = []
+    adc_i0_baseline = _median_int([sample.adc_i0_raw for sample in segment_current_paths])
+    adc_i1_baseline = _median_int([sample.adc_i1_raw for sample in segment_current_paths])
     near_limit_keys = {
         (sample.source_key, sample.timestamp_ticks) for sample, _detail in near_limit_samples
     }
@@ -1018,23 +1054,7 @@ def _current_authority_report(
             adc_i0_deltas.append(current_path.adc_i0_raw - adc_i0_baseline)
         if adc_i1_baseline is not None:
             adc_i1_deltas.append(current_path.adc_i1_raw - adc_i1_baseline)
-
-    return CurrentAuthorityReport(
-        near_limit_samples=len(near_limit_samples),
-        near_limit_sample_coverage=near_limit_sample_coverage,
-        near_limit_longest_run_s=near_limit_longest_run_s,
-        sign_agreement_samples=sign_agreement,
-        actual_to_command_abs_median=_rounded_median(actual_to_command),
-        target_to_command_abs_median=_rounded_median(target_to_command),
-        actual_to_target_abs_median=_rounded_median(actual_to_target),
-        iq_to_actual_abs_median=_rounded_median(iq_to_actual),
-        uq_limited_range=_range(uq_limited_values),
-        uq_delta_range=_range(uq_delta_values),
-        uq_to_limit_abs_median=_rounded_median(uq_to_limit),
-        voltage_rail_samples=voltage_rail_samples,
-        adc_i0_delta_range=_optional_range(adc_i0_deltas),
-        adc_i1_delta_range=_optional_range(adc_i1_deltas),
-    )
+    return iq_to_actual, adc_i0_deltas, adc_i1_deltas
 
 
 def _near_limit_longest_run_s(
