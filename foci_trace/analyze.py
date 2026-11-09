@@ -1336,6 +1336,62 @@ def _motion_phase_reports(
 ) -> list[MotionPhaseReport]:
     if transform is None or clock_hz <= 0:
         return []
+    split_specs = _phase_split_specs(
+        observations,
+        segment_samples,
+        clock_hz,
+        next_segment_start_tick,
+        boundary_observations,
+        status_observations,
+        event_drop_gap_ticks,
+        channel,
+    )
+    reports: list[MotionPhaseReport] = []
+    for (
+        name,
+        source_samples,
+        start,
+        end,
+        command_position,
+        include_end,
+        fallback,
+        phase_source,
+    ) in split_specs:
+        if end < start:
+            continue
+        selected = _select_phase_samples(
+            source_samples, current_paths, control_details, start, end, include_end
+        )
+        if selected is None:
+            continue
+        samples, phase_current_paths, phase_control_details = selected
+        reports.append(
+            _build_phase_report(
+                name,
+                samples,
+                phase_current_paths,
+                phase_control_details,
+                transform,
+                command_position,
+                voltage_limit,
+                velocity_tracking_available,
+                fallback,
+                phase_source,
+            )
+        )
+    return reports
+
+
+def _phase_split_specs(
+    observations: list[_CriticalObservation],
+    segment_samples: list[_CriticalObservation],
+    clock_hz: int,
+    next_segment_start_tick: int | None,
+    boundary_observations: list[_PhaseBoundaryObservation],
+    status_observations: list[_StatusObservation],
+    event_drop_gap_ticks: list[int],
+    channel: int,
+) -> list[tuple[str, list[_CriticalObservation], int, int, int | None, bool, bool, str]]:
     start_tick = segment_samples[0].timestamp_ticks
     end_tick = segment_samples[-1].timestamp_ticks
     edge_ticks = int(PHASE_EDGE_WINDOW_S * clock_hz)
@@ -1407,177 +1463,195 @@ def _motion_phase_reports(
             "kinematic",
         )
     )
+    return split_specs
 
-    reports: list[MotionPhaseReport] = []
-    for (
-        name,
-        source_samples,
-        start,
-        end,
-        command_position,
-        include_end,
-        fallback,
-        phase_source,
-    ) in split_specs:
-        if end < start:
-            continue
-        if include_end:
-            samples = [
-                sample for sample in source_samples if start <= sample.timestamp_ticks <= end
-            ]
-            phase_current_paths = [
-                sample for sample in current_paths if start <= sample.timestamp_ticks <= end
-            ]
-        else:
-            samples = [sample for sample in source_samples if start <= sample.timestamp_ticks < end]
-            phase_current_paths = [
-                sample for sample in current_paths if start <= sample.timestamp_ticks < end
-            ]
-        if not samples:
-            continue
-        sample_start = samples[0].timestamp_ticks
-        sample_end = samples[-1].timestamp_ticks
-        sample_sources = {sample.source_key for sample in samples}
+
+def _select_phase_samples(
+    source_samples: list[_CriticalObservation],
+    current_paths: list[_CurrentPathObservation],
+    control_details: list[_ControlDetailObservation],
+    start: int,
+    end: int,
+    include_end: bool,
+) -> (
+    tuple[
+        list[_CriticalObservation],
+        list[_CurrentPathObservation],
+        list[_ControlDetailObservation],
+    ]
+    | None
+):
+    if include_end:
+        samples = [sample for sample in source_samples if start <= sample.timestamp_ticks <= end]
         phase_current_paths = [
-            sample for sample in phase_current_paths if sample.source_key in sample_sources
+            sample for sample in current_paths if start <= sample.timestamp_ticks <= end
         ]
-        phase_control_details = [
-            sample
-            for sample in control_details
-            if sample_start <= sample.timestamp_ticks <= sample_end
-            and sample.source_key in sample_sources
+    else:
+        samples = [sample for sample in source_samples if start <= sample.timestamp_ticks < end]
+        phase_current_paths = [
+            sample for sample in current_paths if start <= sample.timestamp_ticks < end
         ]
-        residuals = [_fitted_residual(sample, transform, command_position) for sample in samples]
-        rms, peak = _residual_stats(residuals)
-        actual_to_target = [
-            abs(sample.actual_torque) / abs(sample.torque_target)
-            for sample in samples
-            if abs(sample.torque_target) >= PHASE_TARGET_MIN_ABS
-        ]
-        uq_to_limit = [
-            abs(sample.uq_limited) / voltage_limit for sample in samples if voltage_limit > 0
-        ]
-        voltage_threshold = int(voltage_limit * 0.98)
-        voltage_rail_samples = (
-            sum(abs(sample.uq_limited) >= voltage_threshold for sample in samples)
-            if voltage_threshold > 0
-            else 0
-        )
-        accel_offsets = [sample.accel_feedforward_offset for sample in samples]
-        nonzero_offsets = [offset for offset in accel_offsets if offset != 0]
-        accel_sign_candidates = [
-            sample
-            for sample in samples
-            if sample.accel_feedforward_offset != 0 and sample.torque_target != 0
-        ]
-        accel_sign_agreement = sum(
-            _same_nonzero_sign(sample.accel_feedforward_offset, sample.torque_target)
-            for sample in accel_sign_candidates
-        )
-        velocity_offsets = [sample.cached_velocity_offset for sample in samples]
-        nonzero_velocity_offsets = [offset for offset in velocity_offsets if offset != 0]
-        velocity_sign_candidates = [
-            sample
-            for sample in samples
-            if sample.cached_velocity_offset != 0 and sample.target_velocity != 0
-        ]
-        velocity_sign_agreement = sum(
-            _same_nonzero_sign(sample.cached_velocity_offset, sample.target_velocity)
-            for sample in velocity_sign_candidates
-        )
-        velocity_ff_clamp_engaged_samples = sum(
-            1 for sample in samples if sample.cached_velocity_clamped
-        )
-        velocity_errors = [sample.velocity_error for sample in samples]
-        velocity_error_rms, velocity_error_peak = (
-            _residual_stats(velocity_errors) if velocity_tracking_available else (None, None)
-        )
-        velocity_actual_to_effective_target = (
-            [
-                abs(sample.velocity_actual) / abs(sample.velocity_effective_target)
-                for sample in samples
-                if sample.velocity_effective_target != 0
+    if not samples:
+        return None
+    sample_start = samples[0].timestamp_ticks
+    sample_end = samples[-1].timestamp_ticks
+    sample_sources = {sample.source_key for sample in samples}
+    phase_current_paths = [
+        sample for sample in phase_current_paths if sample.source_key in sample_sources
+    ]
+    phase_control_details = [
+        sample
+        for sample in control_details
+        if sample_start <= sample.timestamp_ticks <= sample_end
+        and sample.source_key in sample_sources
+    ]
+    return samples, phase_current_paths, phase_control_details
+
+
+def _phase_iq_to_actual(
+    samples: list[_CriticalObservation],
+    phase_current_paths: list[_CurrentPathObservation],
+) -> list[float]:
+    iq_to_actual = [
+        abs(sample.foc_iq) / abs(sample.actual_torque)
+        for sample in samples
+        if sample.foc_iq is not None and sample.actual_torque != 0
+    ]
+    if not iq_to_actual:
+        for current_path in phase_current_paths:
+            source_samples = [
+                sample for sample in samples if sample.source_key == current_path.source_key
             ]
-            if velocity_tracking_available
-            else []
-        )
-        iq_to_actual = [
-            abs(sample.foc_iq) / abs(sample.actual_torque)
+            if not source_samples:
+                continue
+            critical = _nearest_critical(source_samples, current_path.timestamp_ticks)
+            if critical.actual_torque != 0:
+                iq_to_actual.append(abs(current_path.foc_iq) / abs(critical.actual_torque))
+    return iq_to_actual
+
+
+def _build_phase_report(
+    name: str,
+    samples: list[_CriticalObservation],
+    phase_current_paths: list[_CurrentPathObservation],
+    phase_control_details: list[_ControlDetailObservation],
+    transform: _FittedTransform,
+    command_position: int | None,
+    voltage_limit: int,
+    velocity_tracking_available: bool,
+    kinematic_fallback: bool,
+    phase_boundary_source: str,
+) -> MotionPhaseReport:
+    residuals = [_fitted_residual(sample, transform, command_position) for sample in samples]
+    rms, peak = _residual_stats(residuals)
+    actual_to_target = [
+        abs(sample.actual_torque) / abs(sample.torque_target)
+        for sample in samples
+        if abs(sample.torque_target) >= PHASE_TARGET_MIN_ABS
+    ]
+    uq_to_limit = [
+        abs(sample.uq_limited) / voltage_limit for sample in samples if voltage_limit > 0
+    ]
+    voltage_threshold = int(voltage_limit * 0.98)
+    voltage_rail_samples = (
+        sum(abs(sample.uq_limited) >= voltage_threshold for sample in samples)
+        if voltage_threshold > 0
+        else 0
+    )
+    accel_offsets = [sample.accel_feedforward_offset for sample in samples]
+    nonzero_offsets = [offset for offset in accel_offsets if offset != 0]
+    accel_sign_candidates = [
+        sample
+        for sample in samples
+        if sample.accel_feedforward_offset != 0 and sample.torque_target != 0
+    ]
+    accel_sign_agreement = sum(
+        _same_nonzero_sign(sample.accel_feedforward_offset, sample.torque_target)
+        for sample in accel_sign_candidates
+    )
+    velocity_offsets = [sample.cached_velocity_offset for sample in samples]
+    nonzero_velocity_offsets = [offset for offset in velocity_offsets if offset != 0]
+    velocity_sign_candidates = [
+        sample
+        for sample in samples
+        if sample.cached_velocity_offset != 0 and sample.target_velocity != 0
+    ]
+    velocity_sign_agreement = sum(
+        _same_nonzero_sign(sample.cached_velocity_offset, sample.target_velocity)
+        for sample in velocity_sign_candidates
+    )
+    velocity_ff_clamp_engaged_samples = sum(
+        1 for sample in samples if sample.cached_velocity_clamped
+    )
+    velocity_errors = [sample.velocity_error for sample in samples]
+    velocity_error_rms, velocity_error_peak = (
+        _residual_stats(velocity_errors) if velocity_tracking_available else (None, None)
+    )
+    velocity_actual_to_effective_target = (
+        [
+            abs(sample.velocity_actual) / abs(sample.velocity_effective_target)
             for sample in samples
-            if sample.foc_iq is not None and sample.actual_torque != 0
+            if sample.velocity_effective_target != 0
         ]
-        if not iq_to_actual:
-            for current_path in phase_current_paths:
-                source_samples = [
-                    sample for sample in samples if sample.source_key == current_path.source_key
-                ]
-                if not source_samples:
-                    continue
-                critical = _nearest_critical(source_samples, current_path.timestamp_ticks)
-                if critical.actual_torque != 0:
-                    iq_to_actual.append(abs(current_path.foc_iq) / abs(critical.actual_torque))
-        post_discriminator = _post_move_discriminator(samples) if name == "post_0_500ms" else None
-        reports.append(
-            MotionPhaseReport(
-                name=name,
-                critical_samples=len(samples),
-                fitted_error_rms_steps=rms,
-                fitted_error_peak_steps=peak,
-                fitted_error_median_steps=median(residuals),
-                fitted_error_final_steps=residuals[-1],
-                actual_torque_range=_range([sample.actual_torque for sample in samples]),
-                torque_target_range=_range([sample.torque_target for sample in samples]),
-                actual_to_target_abs_median=_rounded_median(actual_to_target),
-                uq_to_limit_abs_median=_rounded_median(uq_to_limit),
-                uq_to_limit_abs_peak=max(uq_to_limit) if uq_to_limit else None,
-                voltage_rail_samples=voltage_rail_samples,
-                accel_feedforward_offset_range=_range(accel_offsets),
-                accel_feedforward_nonzero_samples=len(nonzero_offsets),
-                accel_feedforward_sign_agreement_samples=accel_sign_agreement,
-                accel_feedforward_sign_comparable_samples=len(accel_sign_candidates),
-                velocity_feedforward_offset_range=_range(velocity_offsets),
-                velocity_feedforward_nonzero_samples=len(nonzero_velocity_offsets),
-                velocity_feedforward_sign_agreement_samples=velocity_sign_agreement,
-                velocity_feedforward_sign_comparable_samples=len(velocity_sign_candidates),
-                velocity_ff_clamp_engaged_samples=velocity_ff_clamp_engaged_samples,
-                target_velocity_range=_range([sample.target_velocity for sample in samples]),
-                velocity_actual_range=(
-                    _range([sample.velocity_actual for sample in samples])
-                    if velocity_tracking_available
-                    else None
-                ),
-                velocity_effective_target_range=(
-                    _range([sample.velocity_effective_target for sample in samples])
-                    if velocity_tracking_available
-                    else None
-                ),
-                velocity_error_rms=velocity_error_rms,
-                velocity_error_peak=velocity_error_peak,
-                velocity_actual_to_effective_target_abs_median=_rounded_median(
-                    velocity_actual_to_effective_target
-                ),
-                velocity_pidin_target_range=(
-                    _optional_range(
-                        [sample.velocity_pidin_target for sample in phase_control_details]
-                    )
-                    if velocity_tracking_available
-                    else None
-                ),
-                velocity_pidout_target_range=(
-                    _optional_range(
-                        [sample.velocity_pidout_target for sample in phase_control_details]
-                    )
-                    if velocity_tracking_available
-                    else None
-                ),
-                iq_to_actual_abs_median=_rounded_median(iq_to_actual),
-                uq_limited_range=_range([sample.uq_limited for sample in samples]),
-                post_discriminator=post_discriminator,
-                kinematic_fallback=fallback,
-                phase_boundary_source=phase_source,
-            )
-        )
-    return reports
+        if velocity_tracking_available
+        else []
+    )
+    iq_to_actual = _phase_iq_to_actual(samples, phase_current_paths)
+    post_discriminator = _post_move_discriminator(samples) if name == "post_0_500ms" else None
+    return MotionPhaseReport(
+        name=name,
+        critical_samples=len(samples),
+        fitted_error_rms_steps=rms,
+        fitted_error_peak_steps=peak,
+        fitted_error_median_steps=median(residuals),
+        fitted_error_final_steps=residuals[-1],
+        actual_torque_range=_range([sample.actual_torque for sample in samples]),
+        torque_target_range=_range([sample.torque_target for sample in samples]),
+        actual_to_target_abs_median=_rounded_median(actual_to_target),
+        uq_to_limit_abs_median=_rounded_median(uq_to_limit),
+        uq_to_limit_abs_peak=max(uq_to_limit) if uq_to_limit else None,
+        voltage_rail_samples=voltage_rail_samples,
+        accel_feedforward_offset_range=_range(accel_offsets),
+        accel_feedforward_nonzero_samples=len(nonzero_offsets),
+        accel_feedforward_sign_agreement_samples=accel_sign_agreement,
+        accel_feedforward_sign_comparable_samples=len(accel_sign_candidates),
+        velocity_feedforward_offset_range=_range(velocity_offsets),
+        velocity_feedforward_nonzero_samples=len(nonzero_velocity_offsets),
+        velocity_feedforward_sign_agreement_samples=velocity_sign_agreement,
+        velocity_feedforward_sign_comparable_samples=len(velocity_sign_candidates),
+        velocity_ff_clamp_engaged_samples=velocity_ff_clamp_engaged_samples,
+        target_velocity_range=_range([sample.target_velocity for sample in samples]),
+        velocity_actual_range=(
+            _range([sample.velocity_actual for sample in samples])
+            if velocity_tracking_available
+            else None
+        ),
+        velocity_effective_target_range=(
+            _range([sample.velocity_effective_target for sample in samples])
+            if velocity_tracking_available
+            else None
+        ),
+        velocity_error_rms=velocity_error_rms,
+        velocity_error_peak=velocity_error_peak,
+        velocity_actual_to_effective_target_abs_median=_rounded_median(
+            velocity_actual_to_effective_target
+        ),
+        velocity_pidin_target_range=(
+            _optional_range([sample.velocity_pidin_target for sample in phase_control_details])
+            if velocity_tracking_available
+            else None
+        ),
+        velocity_pidout_target_range=(
+            _optional_range([sample.velocity_pidout_target for sample in phase_control_details])
+            if velocity_tracking_available
+            else None
+        ),
+        iq_to_actual_abs_median=_rounded_median(iq_to_actual),
+        uq_limited_range=_range([sample.uq_limited for sample in samples]),
+        post_discriminator=post_discriminator,
+        kinematic_fallback=kinematic_fallback,
+        phase_boundary_source=phase_boundary_source,
+    )
 
 
 def _finalize_motion_segments(
