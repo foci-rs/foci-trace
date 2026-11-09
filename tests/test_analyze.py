@@ -2472,3 +2472,36 @@ def test_analysis_reports_a_truncated_capture_tail() -> None:
     assert analysis.truncated_tail_bytes == 5
     assert analysis_to_json(analysis)["truncated_tail_bytes"] == 5
     assert "5 bytes" in format_analysis(analysis)
+
+
+def test_analyze_capture_counts_undecodable_frames_and_skips_unknown_records() -> None:
+    output = io.BytesIO()
+    writer = CaptureWriter(output, start_unix_ns=10, start_mono_ns=20)
+    writer.write_device_table(0, 100, "1-50", "FOCI OpenFFBoard (trace)", "ABC", b"")
+    payload = _critical_motion_payload(0, 0, 100, 1000)
+    writer.write_firmware_frame(
+        0,
+        123_456,
+        _header(FRAME_TYPE_CRITICAL, payload, 1, 84_000, 1, 0) + payload,
+    )
+    writer.write_firmware_frame(0, 123_457, b"\x00\x01")
+    writer._write_record(99, 0, 123_458, b"ignored")
+
+    from foci_trace.analyze import analyze_capture
+
+    analysis = analyze_capture(io.BytesIO(output.getvalue()), steady_after_s=0)
+
+    assert len(analysis.devices) == 1
+    assert analysis.devices[0].decode_errors == 1
+    assert analysis.devices[0].frame_counts == {FRAME_TYPE_CRITICAL: 1}
+
+
+@pytest.mark.parametrize("given", ["corexy_plus", "corexy_minus"])
+def test_analyze_capture_requires_both_corexy_serials(given: str) -> None:
+    output = io.BytesIO()
+    CaptureWriter(output, start_unix_ns=10, start_mono_ns=20)
+
+    from foci_trace.analyze import analyze_capture
+
+    with pytest.raises(ValueError, match="both corexy_plus and corexy_minus are required"):
+        analyze_capture(io.BytesIO(output.getvalue()), **{given: "ABC"})
