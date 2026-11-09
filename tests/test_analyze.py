@@ -2487,8 +2487,6 @@ def test_analyze_capture_counts_undecodable_frames_and_skips_unknown_records() -
     writer.write_firmware_frame(0, 123_457, b"\x00\x01")
     writer._write_record(99, 0, 123_458, b"ignored")
 
-    from foci_trace.analyze import analyze_capture
-
     analysis = analyze_capture(io.BytesIO(output.getvalue()), steady_after_s=0)
 
     assert len(analysis.devices) == 1
@@ -2500,8 +2498,6 @@ def test_analyze_capture_counts_undecodable_frames_and_skips_unknown_records() -
 def test_analyze_capture_requires_both_corexy_serials(given: str) -> None:
     output = io.BytesIO()
     CaptureWriter(output, start_unix_ns=10, start_mono_ns=20)
-
-    from foci_trace.analyze import analyze_capture
 
     with pytest.raises(ValueError, match="both corexy_plus and corexy_minus are required"):
         analyze_capture(io.BytesIO(output.getvalue()), **{given: "ABC"})
