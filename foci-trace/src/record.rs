@@ -13,14 +13,9 @@ use thiserror::Error;
 use crate::args::{ListArgs, RecordArgs};
 use crate::capture_file::CaptureWriter;
 use crate::clock::{CaptureClock, ClockError};
-use crate::protocol::{FrameAssembler, ProtocolError};
+use crate::protocol::ProtocolError;
 use crate::usb::{OpenTraceDevice, UsbTraceError, find_trace_devices};
-
-// Note: foci_trace_usb::session provides FrameSource, pump_source, Backoff, and device
-// discovery helpers. The recorder keeps its own read loop to preserve the complex stop
-// policy (deadline, drain window, writer_failed) covered by existing tests. pump_source's
-// simple AtomicBool stop flag cannot faithfully replicate should_stop_reading's stateful
-// drain behavior without restructuring. Task 15 accepted this as a natural boundary.
+use foci_trace_usb::session::{FrameSource, PumpEnd, pump_source};
 
 #[derive(Debug, Error)]
 pub enum RecordError {
@@ -357,6 +352,46 @@ fn should_stop_reading(
     deadline.is_some_and(|deadline| now >= deadline)
 }
 
+/// A [`FrameSource`] wrapper around a USB bulk reader that respects the recorder's
+/// stop policy.
+///
+/// When `should_stop_reading` or `writer_failed` signals a stop, `read_chunk` sets
+/// the shared `pump_stop` flag and returns `Ok(None)` so [`pump_source`] observes
+/// the stop at its next iteration.
+struct RecorderFrameSource<'a, R> {
+    serial: String,
+    reader: R,
+    stop_policy: &'a StopPolicy,
+    pump_stop: Arc<AtomicBool>,
+    stop_observed_at: Option<Instant>,
+}
+
+impl<'a, R: Read + Send> FrameSource for RecorderFrameSource<'a, R> {
+    fn serial(&self) -> &str {
+        &self.serial
+    }
+
+    fn read_chunk(&mut self, buf: &mut [u8]) -> io::Result<Option<usize>> {
+        if should_stop_reading(
+            STOP_REQUESTED.load(Ordering::SeqCst),
+            &mut self.stop_observed_at,
+            self.stop_policy.deadline,
+            self.stop_policy.drain,
+            Instant::now(),
+        ) || self.stop_policy.writer_failed.load(Ordering::SeqCst)
+        {
+            self.pump_stop.store(true, Ordering::SeqCst);
+            return Ok(None);
+        }
+
+        match self.reader.read(buf) {
+            Ok(n) => Ok(Some(n)),
+            Err(e) if e.kind() == io::ErrorKind::TimedOut => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+}
+
 fn read_device_loop(
     device_index: u16,
     device: OpenTraceDevice,
@@ -366,10 +401,8 @@ fn read_device_loop(
     tx: Sender<CapturedFrame>,
     startup_tx: Sender<ReaderStartup>,
 ) -> ReaderCounters {
-    let mut assembler = FrameAssembler::new();
-    let mut scratch = vec![0u8; packet_size];
     let mut counters = ReaderCounters::default();
-    let mut reader = match device.bulk_reader(packet_size, Duration::from_millis(10)) {
+    let reader = match device.bulk_reader(packet_size, Duration::from_millis(10)) {
         Ok(reader) => {
             let _ = startup_tx.send(ReaderStartup::Started);
             reader
@@ -381,53 +414,39 @@ fn read_device_loop(
         }
     };
 
-    let mut stop_observed_at = None;
-    while !should_stop_reading(
-        STOP_REQUESTED.load(Ordering::SeqCst),
-        &mut stop_observed_at,
-        stop_policy.deadline,
-        stop_policy.drain,
-        Instant::now(),
-    ) && !stop_policy.writer_failed.load(Ordering::SeqCst)
-    {
-        let read = match reader.read(&mut scratch) {
-            Ok(read) => read,
-            Err(err) if err.kind() == io::ErrorKind::TimedOut => continue,
-            Err(_) => {
-                counters.io_errors += 1;
-                assembler.clear();
-                continue;
-            }
-        };
+    let pump_stop = Arc::new(AtomicBool::new(false));
+    let mut source = RecorderFrameSource {
+        serial: device.info.serial.clone(),
+        reader,
+        stop_policy: &stop_policy,
+        pump_stop: Arc::clone(&pump_stop),
+        stop_observed_at: None,
+    };
+
+    let mut sink = |_serial: &str, frame: Bytes| {
         let host_recv_ns = match clock.host_recv_ns() {
             Ok(value) => value,
-            Err(_) => continue,
+            Err(_) => return,
         };
-        let frames = match assembler.push(&scratch[..read]) {
-            Ok(frames) => frames,
-            Err(_) => {
-                counters.parser_errors += 1;
-                assembler.clear();
-                continue;
-            }
-        };
-        counters.parser_resync_bytes += assembler.take_discarded_bytes();
-
-        for frame in frames {
-            if tx
-                .try_send(CapturedFrame {
-                    device_index,
-                    host_recv_ns,
-                    frame,
-                })
-                .is_err()
-            {
-                counters.channel_drops += 1;
-            }
+        if tx
+            .try_send(CapturedFrame {
+                device_index,
+                host_recv_ns,
+                frame,
+            })
+            .is_err()
+        {
+            counters.channel_drops += 1;
         }
-    }
+    };
 
-    counters.parser_resync_bytes += assembler.take_discarded_bytes();
+    let outcome = pump_source(&mut source, &mut sink, &pump_stop);
+    counters.parser_resync_bytes += outcome.stats.discarded_bytes;
+    counters.parser_errors += outcome.stats.parse_errors;
+    counters.io_errors += outcome.stats.read_errors;
+    if matches!(outcome.end, PumpEnd::Lost(_)) {
+        counters.io_errors += 1;
+    }
 
     counters
 }
@@ -574,5 +593,127 @@ mod tests {
             ),
             "duration deadline reached, independent of any stop signal"
         );
+    }
+
+    #[test]
+    fn recorder_frame_source_maps_timeout_to_ok_none() {
+        struct TimeoutReader;
+        impl Read for TimeoutReader {
+            fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::from(io::ErrorKind::TimedOut))
+            }
+        }
+
+        let stop_policy = StopPolicy {
+            deadline: None,
+            drain: Duration::from_secs(1),
+            writer_failed: Arc::new(AtomicBool::new(false)),
+        };
+        let pump_stop = Arc::new(AtomicBool::new(false));
+        let mut source = RecorderFrameSource {
+            serial: "test".to_string(),
+            reader: TimeoutReader,
+            stop_policy: &stop_policy,
+            pump_stop,
+            stop_observed_at: None,
+        };
+
+        let mut buf = [0u8; 64];
+        let result = source.read_chunk(&mut buf);
+        assert!(result.is_ok());
+        assert_eq!(result.unwrap(), None);
+    }
+
+    #[test]
+    fn recorder_frame_source_surfaces_read_errors() {
+        struct FailingReader;
+        impl Read for FailingReader {
+            fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::other("device lost"))
+            }
+        }
+
+        let stop_policy = StopPolicy {
+            deadline: None,
+            drain: Duration::from_secs(1),
+            writer_failed: Arc::new(AtomicBool::new(false)),
+        };
+        let pump_stop = Arc::new(AtomicBool::new(false));
+        let mut source = RecorderFrameSource {
+            serial: "test".to_string(),
+            reader: FailingReader,
+            stop_policy: &stop_policy,
+            pump_stop,
+            stop_observed_at: None,
+        };
+
+        let mut buf = [0u8; 64];
+        let result = source.read_chunk(&mut buf);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn recorder_frame_source_sets_stop_flag_on_deadline() {
+        struct SlowReader;
+        impl Read for SlowReader {
+            fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+                std::thread::sleep(Duration::from_millis(10));
+                Ok(0)
+            }
+        }
+
+        let deadline = Instant::now();
+        let stop_policy = StopPolicy {
+            deadline: Some(deadline),
+            drain: Duration::from_secs(1),
+            writer_failed: Arc::new(AtomicBool::new(false)),
+        };
+        let pump_stop = Arc::new(AtomicBool::new(false));
+        let mut source = RecorderFrameSource {
+            serial: "test".to_string(),
+            reader: SlowReader,
+            stop_policy: &stop_policy,
+            pump_stop: Arc::clone(&pump_stop),
+            stop_observed_at: None,
+        };
+
+        std::thread::sleep(Duration::from_millis(20));
+        let mut buf = [0u8; 64];
+        let result = source.read_chunk(&mut buf);
+        assert!(result.is_ok());
+        assert_eq!(result.unwrap(), None);
+        assert!(pump_stop.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn recorder_frame_source_sets_stop_flag_on_writer_failure() {
+        struct PassthroughReader;
+        impl Read for PassthroughReader {
+            fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+                Ok(0)
+            }
+        }
+
+        let writer_failed = Arc::new(AtomicBool::new(false));
+        let stop_policy = StopPolicy {
+            deadline: None,
+            drain: Duration::from_secs(1),
+            writer_failed: Arc::clone(&writer_failed),
+        };
+        let pump_stop = Arc::new(AtomicBool::new(false));
+        let mut source = RecorderFrameSource {
+            serial: "test".to_string(),
+            reader: PassthroughReader,
+            stop_policy: &stop_policy,
+            pump_stop: Arc::clone(&pump_stop),
+            stop_observed_at: None,
+        };
+
+        writer_failed.store(true, Ordering::SeqCst);
+        let mut buf = [0u8; 64];
+        let result = source.read_chunk(&mut buf);
+        assert!(result.is_ok());
+        assert_eq!(result.unwrap(), None);
+        assert!(pump_stop.load(Ordering::SeqCst));
     }
 }
