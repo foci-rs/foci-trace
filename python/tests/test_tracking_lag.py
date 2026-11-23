@@ -1,5 +1,4 @@
 import pytest
-
 from foci_trace import tracking_lag as tl
 from foci_trace.protocol import FRAME_TYPE_CRITICAL, FRAME_TYPE_STATUS, Frame, FrameHeader
 

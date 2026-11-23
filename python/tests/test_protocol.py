@@ -1,7 +1,6 @@
 import struct
 
 import pytest
-
 from foci_trace.protocol import (
     COMMISSION_STATUS_NAMES,
     FRAME_TYPE_CONTROL_DETAIL,

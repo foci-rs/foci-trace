@@ -3,7 +3,6 @@ import json
 import struct
 
 import pytest
-
 from foci_trace.analyze import (
     DeviceReport,
     _marker_based_phase_bounds,
