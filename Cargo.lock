@@ -215,9 +215,19 @@ dependencies = [
  "bytes",
  "clap",
  "crossbeam-channel",
+ "foci-trace-capture",
  "foci-trace-proto",
  "libc",
  "nusb",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "foci-trace-capture"
+version = "0.1.0"
+dependencies = [
+ "libc",
  "tempfile",
  "thiserror",
 ]

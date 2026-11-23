@@ -1,9 +1,9 @@
 use std::io::Cursor;
 
-use foci_trace::capture_file::{
+use foci_trace_capture::clock::CaptureClock;
+use foci_trace_capture::writer::{
     CaptureWriter, RECORD_TYPE_DEVICE_TABLE, RECORD_TYPE_FIRMWARE_FRAME,
 };
-use foci_trace::clock::CaptureClock;
 
 #[test]
 fn file_header_uses_one_clock_source() {

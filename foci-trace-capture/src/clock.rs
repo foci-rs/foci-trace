@@ -1,7 +1,10 @@
+//! Monotonic clock for capture timestamps.
+
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use thiserror::Error;
 
+/// Errors from clock operations.
 #[derive(Debug, Error)]
 pub enum ClockError {
     #[error("system time is before UNIX epoch")]
@@ -12,6 +15,10 @@ pub enum ClockError {
     TimestampOverflow,
 }
 
+/// Monotonic clock anchored at capture start.
+///
+/// Records both UNIX-epoch time and monotonic time at initialization,
+/// and provides elapsed monotonic timestamps for frame capture events.
 #[derive(Debug, Clone)]
 pub struct CaptureClock {
     start_instant: Instant,
@@ -20,6 +27,7 @@ pub struct CaptureClock {
 }
 
 impl CaptureClock {
+    /// Creates a new clock anchored at the current instant.
     pub fn new() -> Result<Self, ClockError> {
         let start_instant = Instant::now();
         let start_unix_ns = u64::try_from(
@@ -37,14 +45,17 @@ impl CaptureClock {
         })
     }
 
+    /// Returns the UNIX-epoch start time in nanoseconds.
     pub fn start_unix_ns(&self) -> u64 {
         self.start_unix_ns
     }
 
+    /// Returns the monotonic start time in nanoseconds.
     pub fn start_mono_ns(&self) -> u64 {
         self.start_mono_ns
     }
 
+    /// Returns the current monotonic time in nanoseconds since start.
     pub fn host_recv_ns(&self) -> Result<u64, ClockError> {
         let elapsed_ns = u64::try_from(self.start_instant.elapsed().as_nanos())
             .map_err(|_| ClockError::TimestampOverflow)?;
