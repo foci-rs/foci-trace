@@ -110,56 +110,6 @@ class CaptureWriter:
         self._output.write(payload)
 
 
-class CaptureReader:
-    """Read an FTRF capture file."""
-
-    def __init__(self, source: io.BufferedIOBase | io.BytesIO):
-        self._source = source
-        self.truncated_tail_bytes = 0
-        header = self._source.read(FILE_HEADER_LEN)
-        magic, version, header_len, _unix_ns, _mono_ns, _reserved = struct.unpack("<IHHQQQ", header)
-        if magic != FILE_MAGIC:
-            raise ValueError("bad capture magic")
-        if version != FILE_VERSION:
-            raise ValueError(f"unsupported capture file version {version}")
-        if header_len != FILE_HEADER_LEN:
-            raise ValueError(f"unsupported capture header length {header_len}")
-
-    def records(self) -> Iterator[CaptureRecord]:
-        """Yield known records, skipping unknown record types."""
-        while True:
-            header = self._source.read(RECORD_HEADER_LEN)
-            if header == b"":
-                return
-            if len(header) != RECORD_HEADER_LEN:
-                self.truncated_tail_bytes = len(header)
-                return
-            (
-                magic,
-                version,
-                record_type,
-                header_len,
-                device_index,
-                flags,
-                host_recv_ns,
-                payload_len,
-                _reserved,
-            ) = struct.unpack("<IBBH HH Q I Q".replace(" ", ""), header)
-            if magic != RECORD_MAGIC:
-                raise ValueError("bad record magic")
-            payload = self._source.read(payload_len)
-            if len(payload) != payload_len:
-                self.truncated_tail_bytes = len(header) + len(payload)
-                return
-            if version != RECORD_VERSION or flags != 0:
-                continue
-            if header_len != RECORD_HEADER_LEN:
-                continue
-            if record_type not in (RECORD_TYPE_DEVICE_TABLE, RECORD_TYPE_FIRMWARE_FRAME):
-                continue
-            yield CaptureRecord(record_type, device_index, host_recv_ns, payload)
-
-
 @dataclass(frozen=True)
 class CaptureFrame:
     """Decoded frame from iter_frames adapter.
