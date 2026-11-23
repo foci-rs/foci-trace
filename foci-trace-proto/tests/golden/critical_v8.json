@@ -1,0 +1,40 @@
+{
+  "header": {
+    "protocol_version": 8,
+    "header_len": 32,
+    "frame_type": 1,
+    "flags": 0,
+    "payload_len": 88,
+    "source_kind": 1,
+    "source_index": 0,
+    "sequence": 161156,
+    "timestamp_ticks": 13620631529,
+    "boot_id": 130845695
+  },
+  "payload": {
+    "step_position": -1171,
+    "tmc_position_actual": 12025,
+    "position_error": -13196,
+    "target_velocity": 0,
+    "pid_velocity_actual": 0,
+    "cached_pid_velocity_offset": 0,
+    "velocity_error": 0,
+    "enable_and_direction": 128,
+    "sample_flags": 0,
+    "timer_queue_depth": 14,
+    "step_timer_jitter": 0,
+    "min_deadline_slack": 0,
+    "last_served_step_tick": 11185024023,
+    "last_klipper_command_service_tick": 13619985771,
+    "missed_or_deferred_step_counter": 0,
+    "interim_foc_uq_ud": 8781893,
+    "interim_foc_uq_ud_limited": 20841112,
+    "cached_accel_torque_offset": 0,
+    "accel_feedforward_gain_permille": 0,
+    "accel_feedforward_flags": 0,
+    "cached_velocity_transient_offset": 0,
+    "cached_velocity_clamped": false,
+    "interim_pidin_target_torque": 0,
+    "interim_pid_torque_target_actual": 5242943
+  }
+}

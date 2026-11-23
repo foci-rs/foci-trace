@@ -1,0 +1,23 @@
+{
+  "header": {
+    "protocol_version": 8,
+    "header_len": 32,
+    "frame_type": 2,
+    "flags": 0,
+    "payload_len": 28,
+    "source_kind": 1,
+    "source_index": 0,
+    "sequence": 162639,
+    "timestamp_ticks": 13732034309,
+    "boot_id": 130845695
+  },
+  "payload": {
+    "interim_pidout_target_torque": 4294967294,
+    "interim_pidout_target_flux": 0,
+    "interim_pidin_target_velocity": 5,
+    "interim_pidout_target_velocity": 5,
+    "pidout_uq_ud_limits": 29000,
+    "pid_torque_flux_limits": 2816,
+    "pid_velocity_limit": 500000
+  }
+}
