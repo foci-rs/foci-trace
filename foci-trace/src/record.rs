@@ -15,7 +15,7 @@ use crate::capture_file::CaptureWriter;
 use crate::clock::{CaptureClock, ClockError};
 use crate::protocol::ProtocolError;
 use crate::usb::{OpenTraceDevice, UsbTraceError, find_trace_devices};
-use foci_trace_usb::session::{FrameSource, PumpEnd, pump_source};
+use foci_trace_usb::session::{FrameSource, pump_source};
 
 #[derive(Debug, Error)]
 pub enum RecordError {
@@ -444,9 +444,6 @@ fn read_device_loop(
     counters.parser_resync_bytes += outcome.stats.discarded_bytes;
     counters.parser_errors += outcome.stats.parse_errors;
     counters.io_errors += outcome.stats.read_errors;
-    if matches!(outcome.end, PumpEnd::Lost(_)) {
-        counters.io_errors += 1;
-    }
 
     counters
 }
