@@ -192,27 +192,30 @@ impl<'a, R: Read> Iterator for RecordIterator<'a, R> {
             // Read payload using read() to track partial bytes
             let mut payload = vec![0u8; payload_len as usize];
             let mut total = 0;
-            loop {
-                match self.reader.source.read(&mut payload[total..]) {
-                    Ok(0) => {
-                        // EOF with partial payload
-                        self.reader.truncated_tail_bytes = RECORD_HEADER_LEN as usize + total;
-                        self.reader.done = true;
-                        return None;
-                    }
-                    Ok(n) => {
-                        total += n;
-                        if total == payload_len as usize {
-                            break;
+            // Skip the read loop if payload_len is 0 to avoid interpreting Ok(0) as EOF
+            if payload_len > 0 {
+                loop {
+                    match self.reader.source.read(&mut payload[total..]) {
+                        Ok(0) => {
+                            // EOF with partial payload
+                            self.reader.truncated_tail_bytes = RECORD_HEADER_LEN as usize + total;
+                            self.reader.done = true;
+                            return None;
                         }
-                    }
-                    Err(e) if e.kind() == io::ErrorKind::Interrupted => {
-                        // Retry on interrupt
-                        continue;
-                    }
-                    Err(e) => {
-                        self.reader.done = true;
-                        return Some(Err(CaptureError::Io(e)));
+                        Ok(n) => {
+                            total += n;
+                            if total == payload_len as usize {
+                                break;
+                            }
+                        }
+                        Err(e) if e.kind() == io::ErrorKind::Interrupted => {
+                            // Retry on interrupt
+                            continue;
+                        }
+                        Err(e) => {
+                            self.reader.done = true;
+                            return Some(Err(CaptureError::Io(e)));
+                        }
                     }
                 }
             }

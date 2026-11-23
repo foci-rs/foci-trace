@@ -7,9 +7,13 @@ license.workspace = true
 repository.workspace = true
 description = "FOCI trace capture file format writer and monotonic clock"
 
+[features]
+zstd = ["dep:structured-zstd"]
+
 [dependencies]
 libc = "0.2"
 thiserror = "2"
+structured-zstd = { version = "=0.2.6", optional = true }
 
 [dev-dependencies]
 tempfile = "3"
