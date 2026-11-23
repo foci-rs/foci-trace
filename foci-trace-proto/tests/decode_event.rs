@@ -79,10 +79,7 @@ macro_rules! test_event {
             };
 
             let exp_payload = &expected["payload"];
-            assert_eq!(
-                event.level,
-                exp_payload["level"].as_u64().unwrap() as u8
-            );
+            assert_eq!(event.level, exp_payload["level"].as_u64().unwrap() as u8);
             assert_eq!(
                 event.subsystem_id,
                 exp_payload["subsystem_id"].as_u64().unwrap() as u8

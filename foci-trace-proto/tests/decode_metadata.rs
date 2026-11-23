@@ -93,7 +93,9 @@ macro_rules! test_metadata {
             );
             assert_eq!(
                 metadata.skipped_sample_counter_count,
-                exp_payload["skipped_sample_counter_count"].as_u64().unwrap() as u8
+                exp_payload["skipped_sample_counter_count"]
+                    .as_u64()
+                    .unwrap() as u8
             );
             assert_eq!(
                 metadata.clock_freq,
@@ -113,11 +115,15 @@ macro_rules! test_metadata {
             );
             assert_eq!(
                 metadata.pre_configuration_elapsed_ms,
-                exp_payload["pre_configuration_elapsed_ms"].as_u64().unwrap() as u32
+                exp_payload["pre_configuration_elapsed_ms"]
+                    .as_u64()
+                    .unwrap() as u32
             );
             assert_eq!(
                 metadata.pre_configuration_skipped_critical,
-                exp_payload["pre_configuration_skipped_critical"].as_u64().unwrap() as u32
+                exp_payload["pre_configuration_skipped_critical"]
+                    .as_u64()
+                    .unwrap() as u32
             );
             assert_eq!(
                 metadata.pre_configuration_skipped_control_detail,
@@ -127,7 +133,9 @@ macro_rules! test_metadata {
             );
             assert_eq!(
                 metadata.pre_configuration_skipped_status,
-                exp_payload["pre_configuration_skipped_status"].as_u64().unwrap() as u32
+                exp_payload["pre_configuration_skipped_status"]
+                    .as_u64()
+                    .unwrap() as u32
             );
 
             // Strings

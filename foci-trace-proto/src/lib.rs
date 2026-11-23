@@ -5,6 +5,7 @@
 //! embedded contexts.
 
 mod assembler;
+mod control_state;
 mod critical;
 mod event;
 mod frame;
@@ -13,6 +14,7 @@ mod metadata;
 mod status;
 
 pub use assembler::FrameAssembler;
+pub use control_state::ControlState;
 pub use critical::{ControlDetail, Critical, CurrentPath};
 pub use event::Event;
 pub use frame::{DecodeError, Frame, FrameBody, OpaqueReason, decode_frame};

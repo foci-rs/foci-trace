@@ -63,24 +63,25 @@ impl Status {
         let status_interrupt_count = u32::from_le_bytes(payload[4..8].try_into().unwrap());
         let clipping_flags = u32::from_le_bytes(payload[8..12].try_into().unwrap());
         let spi_error_count = u32::from_le_bytes(payload[12..16].try_into().unwrap());
-        let watchdog_or_step_overrun_count = u32::from_le_bytes(payload[16..20].try_into().unwrap());
+        let watchdog_or_step_overrun_count =
+            u32::from_le_bytes(payload[16..20].try_into().unwrap());
         let klipper_rx_queue_depth = u16::from_le_bytes(payload[20..22].try_into().unwrap());
         let usb_trace_queue_high_water = u16::from_le_bytes(payload[22..24].try_into().unwrap());
         let dropped_motion_sample_count = u32::from_le_bytes(payload[24..28].try_into().unwrap());
         let dropped_event_log_count = u32::from_le_bytes(payload[28..32].try_into().unwrap());
         let endpoint_not_ready_count = u32::from_le_bytes(payload[32..36].try_into().unwrap());
-        let suppressed_status_change_count = u32::from_le_bytes(payload[36..40].try_into().unwrap());
+        let suppressed_status_change_count =
+            u32::from_le_bytes(payload[36..40].try_into().unwrap());
 
         // Extended fields (version >= 22)
-        let (trace_deadline_pressure_count, max_spi_sample_cycles) = if version
-            >= PROTOCOL_VERSION_STATUS_DEADLINE_PRESSURE
-        {
-            let pressure = u32::from_le_bytes(payload[40..44].try_into().unwrap());
-            let cycles = u32::from_le_bytes(payload[44..48].try_into().unwrap());
-            (Some(pressure), Some(cycles))
-        } else {
-            (None, None)
-        };
+        let (trace_deadline_pressure_count, max_spi_sample_cycles) =
+            if version >= PROTOCOL_VERSION_STATUS_DEADLINE_PRESSURE {
+                let pressure = u32::from_le_bytes(payload[40..44].try_into().unwrap());
+                let cycles = u32::from_le_bytes(payload[44..48].try_into().unwrap());
+                (Some(pressure), Some(cycles))
+            } else {
+                (None, None)
+            };
 
         Ok(Self {
             status_flags,

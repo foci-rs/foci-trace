@@ -7,11 +7,13 @@
 use bytes::Bytes;
 use thiserror::Error;
 
+use crate::control_state::ControlState;
 use crate::critical::{ControlDetail, Critical, CurrentPath};
 use crate::event::Event;
 use crate::header::{
-    FRAME_TYPE_CONTROL_DETAIL, FRAME_TYPE_CRITICAL, FRAME_TYPE_CURRENT_PATH, FRAME_TYPE_EVENT,
-    FRAME_TYPE_METADATA, FRAME_TYPE_STATUS, FrameHeader, ProtocolError,
+    FRAME_TYPE_CONTROL_DETAIL, FRAME_TYPE_CONTROL_STATE, FRAME_TYPE_CRITICAL,
+    FRAME_TYPE_CURRENT_PATH, FRAME_TYPE_EVENT, FRAME_TYPE_METADATA, FRAME_TYPE_STATUS, FrameHeader,
+    ProtocolError,
 };
 use crate::metadata::Metadata;
 use crate::status::Status;
@@ -68,6 +70,8 @@ pub enum FrameBody {
     Event(Event),
     /// Metadata capture configuration.
     Metadata(Metadata),
+    /// Control-state parameter snapshot.
+    ControlState(ControlState),
     /// Frame type not yet implemented or protocol version unsupported.
     Opaque {
         reason: OpaqueReason,
@@ -124,6 +128,9 @@ pub fn decode_frame(data: &[u8]) -> Result<Frame, DecodeError> {
         FRAME_TYPE_STATUS => FrameBody::Status(Status::decode(&header, payload)?),
         FRAME_TYPE_EVENT => FrameBody::Event(Event::decode(&header, payload)?),
         FRAME_TYPE_METADATA => FrameBody::Metadata(Metadata::decode(&header, payload)?),
+        FRAME_TYPE_CONTROL_STATE => {
+            FrameBody::ControlState(ControlState::decode(&header, payload)?)
+        }
         _ => FrameBody::Opaque {
             reason: OpaqueReason::UnknownFrameType,
             payload: Bytes::copy_from_slice(payload),

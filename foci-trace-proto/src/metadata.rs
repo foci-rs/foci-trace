@@ -116,12 +116,13 @@ impl Metadata {
                 });
             }
 
-            let label = String::from_utf8(payload[offset..end].to_vec())
-                .map_err(|_| DecodeError::PayloadTooShort {
+            let label = String::from_utf8(payload[offset..end].to_vec()).map_err(|_| {
+                DecodeError::PayloadTooShort {
                     frame_type: _header.frame_type,
                     need: end,
                     got: payload.len(),
-                })?;
+                }
+            })?;
 
             sources.push(MetadataSource {
                 source_kind,

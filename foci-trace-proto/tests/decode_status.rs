@@ -97,7 +97,9 @@ macro_rules! test_status {
             );
             assert_eq!(
                 status.watchdog_or_step_overrun_count,
-                exp_payload["watchdog_or_step_overrun_count"].as_u64().unwrap() as u32
+                exp_payload["watchdog_or_step_overrun_count"]
+                    .as_u64()
+                    .unwrap() as u32
             );
             assert_eq!(
                 status.klipper_rx_queue_depth,
@@ -121,7 +123,9 @@ macro_rules! test_status {
             );
             assert_eq!(
                 status.suppressed_status_change_count,
-                exp_payload["suppressed_status_change_count"].as_u64().unwrap() as u32
+                exp_payload["suppressed_status_change_count"]
+                    .as_u64()
+                    .unwrap() as u32
             );
 
             // Version-dependent fields
