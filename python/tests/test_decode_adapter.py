@@ -7,6 +7,65 @@ import pytest
 from foci_trace.capture_file import CaptureWriter, iter_frames
 
 
+def _build_frame(sequence: int, frame_type: int, payload: bytes) -> bytes:
+    """Build a complete frame with the given sequence, type, and payload."""
+    magic = 0x43525446
+    version = 9
+    header_len = 32
+    flags = 0
+    payload_len = len(payload)
+    source_kind = 1
+    source_index = 0
+    timestamp_ticks = 1000 + sequence * 100
+    boot_id = 1
+    reserved = 0
+    header = struct.pack(
+        "<IBBBBHBBIQII",
+        magic,
+        version,
+        header_len,
+        frame_type,
+        flags,
+        payload_len,
+        source_kind,
+        source_index,
+        sequence,
+        timestamp_ticks,
+        boot_id,
+        reserved,
+    )
+    return header + payload
+
+
+def _build_critical_payload() -> bytes:
+    """Build a standard critical frame payload."""
+    part1 = struct.pack(
+        "<iiiiiiiBBHIiQQIIIII",
+        100,
+        200,
+        10,
+        50,
+        45,
+        5,
+        -3,
+        0x01,
+        0x02,
+        10,
+        1000,
+        -50,
+        5000000,
+        6000000,
+        0,
+        0,
+        0,
+        0,
+        0,
+    )
+    part2 = struct.pack("<iHBB", 0, 0, 0, 0)
+    part3 = struct.pack("<i", 0)
+    return part1 + part2 + part3
+
+
 def test_iter_frames_basic() -> None:
     """Test iter_frames with a simple capture."""
     # Create a test capture
@@ -448,3 +507,66 @@ def test_iter_frames_ignores_host_loss() -> None:  # noqa: PLR0915
     assert capture_frames[2].host_recv_ns == 180
     assert capture_frames[2].frame.header.sequence == 2
     assert not capture_frames[2].is_decode_error
+
+
+def test_iter_frames_unknown_frame_type() -> None:
+    """Test that unknown frame types are decoded as frames, not errors.
+
+    Verifies that opaque records with reason=unknown_frame_type are
+    reconstructed as Frame objects with {"raw": bytes} payload, matching
+    the old Python decoder behavior. This ensures sequence numbers are
+    counted and no decode errors are reported for unknown types.
+    """
+    output = io.BytesIO()
+    writer = CaptureWriter(output, start_unix_ns=1000000000, start_mono_ns=2000000000)
+    writer.write_device_table(
+        0, 100, "1-1", "FOCI OpenFFBoard (trace)", "ABC123", b"\x09\x00\x00\x00"
+    )
+
+    # Create frames with sequence 10, 11, 12 where 11 has unknown type
+    critical_payload = _build_critical_payload()
+    frame_10 = _build_frame(10, 1, critical_payload)
+    writer.write_firmware_frame(0, 120, frame_10)
+
+    unknown_payload = b"\xaa\xbb\xcc\xdd"
+    frame_11 = _build_frame(11, 99, unknown_payload)
+    writer.write_firmware_frame(0, 130, frame_11)
+
+    frame_12 = _build_frame(12, 1, critical_payload)
+    writer.write_firmware_frame(0, 140, frame_12)
+
+    capture_frames = list(iter_frames(io.BytesIO(output.getvalue())))
+
+    # Should have device table + 3 frames
+    assert len(capture_frames) == 4
+    assert capture_frames[0].is_device_table
+
+    # Frame 10: normal critical frame
+    cf10 = capture_frames[1]
+    assert cf10.device_index == 0
+    assert cf10.host_recv_ns == 120
+    assert not cf10.is_decode_error
+    assert cf10.frame is not None
+    assert cf10.frame.header.sequence == 10
+    assert cf10.frame.header.frame_type == 1
+
+    # Frame 11: unknown type, should be a frame with {"raw": bytes} payload
+    cf11 = capture_frames[2]
+    assert cf11.device_index == 0
+    assert cf11.host_recv_ns == 130
+    assert not cf11.is_decode_error, "Unknown frame type should not be a decode error"
+    assert cf11.frame is not None, "Unknown frame type should yield a Frame"
+    assert cf11.frame.header.sequence == 11
+    assert cf11.frame.header.frame_type == 99
+    assert "raw" in cf11.frame.payload
+    assert cf11.frame.payload["raw"] == unknown_payload
+    assert cf11.frame.raw_payload == unknown_payload
+
+    # Frame 12: normal critical frame
+    cf12 = capture_frames[3]
+    assert cf12.device_index == 0
+    assert cf12.host_recv_ns == 140
+    assert not cf12.is_decode_error
+    assert cf12.frame is not None
+    assert cf12.frame.header.sequence == 12
+    assert cf12.frame.header.frame_type == 1

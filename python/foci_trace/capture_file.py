@@ -346,8 +346,46 @@ def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
             )
             continue
 
-        if t in ("opaque", "decode_error"):
-            # Both map to decode_error accounting
+        if t == "opaque":
+            device_index = obj["device"]
+            host_recv_ns = obj["host_ns"]
+            reason = obj.get("reason", "")
+
+            # Opaque records with unknown_frame_type are reconstructed as frames
+            # (like the old decoder's fallthrough return {"raw": payload})
+            if reason == "unknown_frame_type":
+                header = FrameHeader(
+                    protocol_version=obj["protocol_version"],
+                    header_len=obj["header_len"],
+                    frame_type=obj["frame_type"],
+                    flags=obj["flags"],
+                    payload_len=obj["payload_len"],
+                    source_kind=obj["source_kind"],
+                    source_index=obj["source_index"],
+                    sequence=obj["sequence"],
+                    timestamp_ticks=obj["timestamp_ticks"],
+                    boot_id=obj["boot_id"],
+                )
+                raw_payload = bytes.fromhex(obj["payload_hex"])
+                payload = {"raw": raw_payload}
+                frame = Frame(header=header, payload=payload, raw_payload=raw_payload)
+                yield CaptureFrame(
+                    device_index=device_index,
+                    host_recv_ns=host_recv_ns,
+                    frame=frame,
+                    is_decode_error=False,
+                )
+            else:
+                # Opaque records with other reasons (e.g., unsupported_version) remain decode errors
+                yield CaptureFrame(
+                    device_index=device_index,
+                    host_recv_ns=host_recv_ns,
+                    frame=None,
+                    is_decode_error=True,
+                )
+            continue
+
+        if t == "decode_error":
             device_index = obj["device"]
             host_recv_ns = obj["host_ns"]
             yield CaptureFrame(
