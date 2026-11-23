@@ -125,7 +125,7 @@ fn drain_writer_preserves_frame_host_timestamps() {
 
 #[test]
 fn writer_failure_stops_readers_instead_of_counting_channel_drops() {
-    use std::io::{Error, ErrorKind};
+    use std::io::Error;
 
     struct FailingWriter {
         writes: std::cell::Cell<usize>,
@@ -137,7 +137,7 @@ fn writer_failure_stops_readers_instead_of_counting_channel_drops() {
             if count < 10 {
                 Ok(buf.len())
             } else {
-                Err(Error::new(ErrorKind::Other, "writer failed"))
+                Err(Error::other("writer failed"))
             }
         }
         fn flush(&mut self) -> std::io::Result<()> {

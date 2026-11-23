@@ -16,6 +16,7 @@ use crate::header::FrameHeader;
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Metadata {
+    #[cfg_attr(feature = "serde", serde(rename = "metadata_schema_version"))]
     pub payload_schema: u8,
     pub feature_revision: u8,
     pub source_count: u8,

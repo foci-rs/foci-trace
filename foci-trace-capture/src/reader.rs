@@ -348,12 +348,15 @@ mod tests {
         data.extend_from_slice(&0u64.to_le_bytes()); // reserved
 
         // Append only half of the expected payload
-        data.extend_from_slice(&vec![0xCC; 50]);
+        data.extend_from_slice(&[0xCC; 50]);
 
         let mut reader = CaptureReader::new(Cursor::new(data)).expect("parse header");
         let records: Vec<_> = reader.records().collect();
         assert_eq!(records.len(), 0);
         // Should be: full header (24 bytes) + partial payload (50 bytes) = 74
-        assert_eq!(reader.truncated_tail_bytes(), RECORD_HEADER_LEN as usize + 50);
+        assert_eq!(
+            reader.truncated_tail_bytes(),
+            RECORD_HEADER_LEN as usize + 50
+        );
     }
 }

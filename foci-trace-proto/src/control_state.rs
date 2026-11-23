@@ -36,8 +36,10 @@ pub struct ControlState {
     pub torque_i: i32,
     pub flux_p: i32,
     pub flux_i: i32,
+    #[cfg_attr(feature = "serde", serde(serialize_with = "serialize_bool_as_u8"))]
     pub velocity_ff_enable: bool,
     pub velocity_ff_permille: u16,
+    #[cfg_attr(feature = "serde", serde(serialize_with = "serialize_bool_as_u8"))]
     pub accel_ff_enable: bool,
     pub accel_ff_gain: u16,
     pub decel_ff_gain: u16,
@@ -124,4 +126,12 @@ impl ControlState {
             voltage_limit,
         })
     }
+}
+
+#[cfg(feature = "serde")]
+fn serialize_bool_as_u8<S>(value: &bool, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+{
+    serializer.serialize_u8(if *value { 1 } else { 0 })
 }

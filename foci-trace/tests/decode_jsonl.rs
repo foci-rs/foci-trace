@@ -397,3 +397,121 @@ fn test_decode_invalid_utf8() {
     let device = device_line.unwrap();
     assert!(device.contains(r#""usb_path":"#));
 }
+
+/// Test helper to decode a golden vector and compare with its JSON oracle.
+fn test_golden_frame_kind(golden_bin_name: &str, golden_json_name: &str, expected_kind: &str) {
+    // Load the golden binary frame
+    let manifest_dir = env!("CARGO_MANIFEST_DIR");
+    let bin_path = format!(
+        "{}/../foci-trace-proto/tests/golden/{}",
+        manifest_dir, golden_bin_name
+    );
+    let json_path = format!(
+        "{}/../foci-trace-proto/tests/golden/{}",
+        manifest_dir, golden_json_name
+    );
+
+    let frame_bytes =
+        std::fs::read(&bin_path).unwrap_or_else(|e| panic!("Failed to read {}: {}", bin_path, e));
+    let expected_json_str = std::fs::read_to_string(&json_path)
+        .unwrap_or_else(|e| panic!("Failed to read {}: {}", json_path, e));
+    let expected: serde_json::Value = serde_json::from_str(&expected_json_str)
+        .unwrap_or_else(|e| panic!("Failed to parse {}: {}", json_path, e));
+
+    // Wrap the frame in a capture
+    let mut buf = Vec::new();
+    let clock = foci_trace_capture::CaptureClock::new().expect("create clock");
+    let mut writer =
+        foci_trace_capture::CaptureWriter::new(&mut buf, &clock).expect("write header");
+    let host_ns = clock.host_recv_ns().expect("get host_ns");
+    writer
+        .write_firmware_frame(0, host_ns, &frame_bytes)
+        .expect("write frame");
+
+    // Decode
+    let mut output = Vec::new();
+    let result = foci_trace::decode::run_decode(
+        foci_trace::args::DecodeArgs {
+            input: None,
+            jsonl: true,
+        },
+        Cursor::new(buf),
+        &mut output,
+    );
+    assert!(result.is_ok(), "Decode failed: {:?}", result.err());
+
+    let output_str = String::from_utf8(output).expect("valid UTF-8");
+    let lines: Vec<&str> = output_str.trim().lines().collect();
+
+    // Find the frame line (skip schema and header)
+    let frame_line = lines
+        .iter()
+        .find(|line| line.contains(r#""t":"frame""#))
+        .expect("No frame line found");
+    let decoded: serde_json::Value = serde_json::from_str(frame_line).expect("parse frame JSON");
+
+    // Verify kind
+    assert_eq!(
+        decoded["kind"].as_str().unwrap(),
+        expected_kind,
+        "Wrong kind"
+    );
+
+    // Compare payload fields from the golden JSON
+    // Skip Python-computed fields that the Rust decoder doesn't generate
+    let skip_fields = [
+        "level_name",
+        "subsystem_name",
+        "event_name",
+        "engine_kind_name",
+        "phase_boundary_channel",
+        "phase_boundary_old_class_name",
+        "phase_boundary_new_class_name",
+        "spi_sample_cycles",
+        "max_spi_sample_cycles",
+        "applied_request_name",
+        "trace_mode",
+    ];
+    let expected_payload = &expected["payload"];
+    if let Some(payload_obj) = expected_payload.as_object() {
+        for (key, expected_value) in payload_obj {
+            if skip_fields.contains(&key.as_str()) {
+                continue;
+            }
+            assert_eq!(&decoded[key], expected_value, "Field '{}' mismatch", key);
+        }
+    }
+}
+
+#[test]
+fn test_decode_control_detail_v6() {
+    test_golden_frame_kind(
+        "control_detail_v6.bin",
+        "control_detail_v6.json",
+        "control_detail",
+    );
+}
+
+#[test]
+fn test_decode_control_state_v25() {
+    test_golden_frame_kind(
+        "control_state_v25.bin",
+        "control_state_v25.json",
+        "control_state",
+    );
+}
+
+#[test]
+fn test_decode_status_v22() {
+    test_golden_frame_kind("status_v22.bin", "status_v22.json", "status");
+}
+
+#[test]
+fn test_decode_event_v22() {
+    test_golden_frame_kind("event_v22.bin", "event_v22.json", "event");
+}
+
+#[test]
+fn test_decode_metadata_v22() {
+    test_golden_frame_kind("metadata_v22.bin", "metadata_v22.json", "metadata");
+}

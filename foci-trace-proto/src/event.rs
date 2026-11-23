@@ -19,6 +19,7 @@ pub struct Event {
     pub subsystem_id: u8,
     pub event_id: u16,
     pub arg_count: u8,
+    #[cfg_attr(feature = "serde", serde(skip))]
     pub args: [i32; 4],
 }
 

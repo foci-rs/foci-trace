@@ -166,6 +166,25 @@ fn write_frame<W: Write>(
 ) -> Result<(), DecodeError> {
     let header = &frame.header;
 
+    // Helper to build base frame object with header fields
+    let base_obj = || {
+        json!({
+            "t": "frame",
+            "device": device_index,
+            "host_ns": host_recv_ns,
+            "protocol_version": header.protocol_version,
+            "header_len": header.header_len,
+            "payload_len": header.payload_len,
+            "frame_type": header.frame_type,
+            "flags": header.flags,
+            "source_kind": header.source_kind,
+            "source_index": header.source_index,
+            "sequence": header.sequence,
+            "timestamp_ticks": header.timestamp_ticks,
+            "boot_id": header.boot_id,
+        })
+    };
+
     match &frame.body {
         FrameBody::Critical(critical) => {
             let mut obj = json!({
@@ -229,6 +248,76 @@ fn write_frame<W: Write>(
             }
             writeln!(output, "{}", obj)?;
         }
+        FrameBody::CurrentPath(current_path) => {
+            let mut obj = base_obj();
+            obj["kind"] = json!("current_path");
+            // Flatten current_path fields into the frame object
+            let payload_json = serde_json::to_value(current_path)?;
+            if let Some(payload_obj) = payload_json.as_object() {
+                for (k, v) in payload_obj {
+                    obj[k] = v.clone();
+                }
+            }
+            writeln!(output, "{}", obj)?;
+        }
+        FrameBody::ControlDetail(control_detail) => {
+            let mut obj = base_obj();
+            obj["kind"] = json!("control_detail");
+            let payload_json = serde_json::to_value(control_detail)?;
+            if let Some(payload_obj) = payload_json.as_object() {
+                for (k, v) in payload_obj {
+                    obj[k] = v.clone();
+                }
+            }
+            writeln!(output, "{}", obj)?;
+        }
+        FrameBody::Status(status) => {
+            let mut obj = base_obj();
+            obj["kind"] = json!("status");
+            let payload_json = serde_json::to_value(status)?;
+            if let Some(payload_obj) = payload_json.as_object() {
+                for (k, v) in payload_obj {
+                    obj[k] = v.clone();
+                }
+            }
+            writeln!(output, "{}", obj)?;
+        }
+        FrameBody::Event(event) => {
+            let mut obj = base_obj();
+            obj["kind"] = json!("event");
+            let payload_json = serde_json::to_value(event)?;
+            if let Some(payload_obj) = payload_json.as_object() {
+                for (k, v) in payload_obj {
+                    obj[k] = v.clone();
+                }
+            }
+            // Manually add args array with only arg_count elements (Python behavior)
+            let arg_count = usize::from(event.arg_count).min(4);
+            obj["args"] = json!(&event.args[0..arg_count]);
+            writeln!(output, "{}", obj)?;
+        }
+        FrameBody::Metadata(metadata) => {
+            let mut obj = base_obj();
+            obj["kind"] = json!("metadata");
+            let payload_json = serde_json::to_value(metadata)?;
+            if let Some(payload_obj) = payload_json.as_object() {
+                for (k, v) in payload_obj {
+                    obj[k] = v.clone();
+                }
+            }
+            writeln!(output, "{}", obj)?;
+        }
+        FrameBody::ControlState(control_state) => {
+            let mut obj = base_obj();
+            obj["kind"] = json!("control_state");
+            let payload_json = serde_json::to_value(control_state)?;
+            if let Some(payload_obj) = payload_json.as_object() {
+                for (k, v) in payload_obj {
+                    obj[k] = v.clone();
+                }
+            }
+            writeln!(output, "{}", obj)?;
+        }
         FrameBody::Opaque { reason, payload } => {
             let reason_str = match reason {
                 OpaqueReason::UnknownFrameType => "unknown_frame_type",
@@ -253,30 +342,6 @@ fn write_frame<W: Write>(
                     "timestamp_ticks": header.timestamp_ticks,
                     "boot_id": header.boot_id,
                     "payload_hex": hex::encode(payload.as_ref()),
-                })
-            )?;
-        }
-        _ => {
-            // For now, we only handle Critical and Opaque in tests
-            // Other frame types would be added here
-            writeln!(
-                output,
-                "{}",
-                json!({
-                    "t": "frame",
-                    "device": device_index,
-                    "host_ns": host_recv_ns,
-                    "protocol_version": header.protocol_version,
-                    "header_len": header.header_len,
-                    "payload_len": header.payload_len,
-                    "frame_type": header.frame_type,
-                    "flags": header.flags,
-                    "source_kind": header.source_kind,
-                    "source_index": header.source_index,
-                    "sequence": header.sequence,
-                    "timestamp_ticks": header.timestamp_ticks,
-                    "boot_id": header.boot_id,
-                    "kind": "other",
                 })
             )?;
         }
