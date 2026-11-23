@@ -78,11 +78,20 @@ def test_iter_frames_basic() -> None:
     # Test iter_frames
     capture_frames = list(iter_frames(io.BytesIO(output.getvalue())))
 
-    assert len(capture_frames) == 1
-    cf = capture_frames[0]
+    assert len(capture_frames) == 2  # device table + frame
+    # First should be device table
+    dev = capture_frames[0]
+    assert dev.is_device_table
+    assert dev.device_index == 0
+    assert dev.usb_path == "1-1"
+    assert dev.product == "FOCI OpenFFBoard (trace)"
+    assert dev.serial == "ABC123"
+    # Second should be the frame
+    cf = capture_frames[1]
     assert cf.device_index == 0
     assert cf.host_recv_ns == 120
     assert not cf.is_decode_error
+    assert not cf.is_device_table
     assert cf.frame is not None
     assert cf.frame.header.frame_type == 1
     assert cf.frame.header.protocol_version == 9
@@ -101,8 +110,10 @@ def test_iter_frames_decode_error() -> None:
 
     capture_frames = list(iter_frames(io.BytesIO(output.getvalue())))
 
-    assert len(capture_frames) == 1
-    cf = capture_frames[0]
+    assert len(capture_frames) == 2  # device table + decode error
+    dev = capture_frames[0]
+    assert dev.is_device_table
+    cf = capture_frames[1]
     assert cf.device_index == 0
     assert cf.host_recv_ns == 120
     assert cf.is_decode_error
@@ -186,11 +197,13 @@ def test_iter_frames_truncated_tail() -> None:
     raw = bytearray(output.getvalue())
     raw = raw[:-80]  # Remove part of the second frame
 
-    # Should yield only the first frame, not the truncated one
+    # Should yield device table + first frame, not the truncated one
     capture_frames = list(iter_frames(io.BytesIO(raw)))
 
-    assert len(capture_frames) == 1
-    cf = capture_frames[0]
+    assert len(capture_frames) == 2  # device table + frame
+    dev = capture_frames[0]
+    assert dev.is_device_table
+    cf = capture_frames[1]
     assert cf.device_index == 0
     assert cf.frame.header.sequence == 1
     assert not cf.is_decode_error
@@ -265,8 +278,14 @@ def test_iter_frames_multiple_devices() -> None:
 
     capture_frames = list(iter_frames(io.BytesIO(output.getvalue())))
 
-    assert len(capture_frames) == 2
+    assert len(capture_frames) == 4  # 2 device tables + 2 frames
+    # Device tables
+    assert capture_frames[0].is_device_table
     assert capture_frames[0].device_index == 0
-    assert capture_frames[0].frame.payload["step_position"] == 100
+    assert capture_frames[1].is_device_table
     assert capture_frames[1].device_index == 1
-    assert capture_frames[1].frame.payload["step_position"] == 110
+    # Frames
+    assert capture_frames[2].device_index == 0
+    assert capture_frames[2].frame.payload["step_position"] == 100
+    assert capture_frames[3].device_index == 1
+    assert capture_frames[3].frame.payload["step_position"] == 110

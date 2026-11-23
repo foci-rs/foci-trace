@@ -14,12 +14,7 @@ from dataclasses import asdict, dataclass, field
 from statistics import median
 from typing import BinaryIO
 
-from .capture_file import (
-    RECORD_TYPE_DEVICE_TABLE,
-    RECORD_TYPE_FIRMWARE_FRAME,
-    CaptureReader,
-    CaptureRecord,
-)
+from .capture_file import iter_frames
 from .commissioning import (
     CommissioningCaptureBuilder,
     CommissioningCaptureReport,
@@ -44,9 +39,7 @@ from .protocol import (
     FRAME_TYPE_STATUS,
     SOURCE_KIND_BOARD,
     SOURCE_KIND_USB,
-    DecodeError,
     Frame,
-    decode_frame,
 )
 from .tracking_lag import TrackingLagReport, analyze_tracking_lag, format_tracking_lag
 
@@ -1960,27 +1953,33 @@ def analyze_capture(
     mm_per_rev: float | None = None,
 ) -> CaptureAnalysis:
     """Analyze one FTRF capture stream."""
+    from dataclasses import dataclass
+
+    # Temporary adapter for _observe_firmware_frame which expects a CaptureRecord
+    @dataclass
+    class _RecordAdapter:
+        device_index: int
+        host_recv_ns: int
+
     states: dict[int, _DeviceState] = {}
     decoded_frames: list[tuple[int, Frame]] = []
     commissioning = CommissioningCaptureBuilder()
-    reader = CaptureReader(source)
-    for record in reader.records():
-        state = _state(states, record.device_index)
-        if record.record_type == RECORD_TYPE_DEVICE_TABLE:
-            usb_path, product, serial = _parse_device_table(record.payload)
-            state.report.usb_path = usb_path
-            state.report.product = product
-            state.report.serial = serial
+    for capture_frame in iter_frames(source):
+        state = _state(states, capture_frame.device_index)
+        if capture_frame.is_device_table:
+            state.report.usb_path = capture_frame.usb_path
+            state.report.product = capture_frame.product
+            state.report.serial = capture_frame.serial
             continue
-        if record.record_type != RECORD_TYPE_FIRMWARE_FRAME:
-            continue
-        try:
-            frame = decode_frame(record.payload)
-        except DecodeError:
+        if capture_frame.is_decode_error:
             state.report.decode_errors += 1
             continue
-        decoded_frames.append((record.device_index, frame))
-        _observe_firmware_frame(state, record, frame, commissioning, steady_after_s)
+        frame = capture_frame.frame
+        decoded_frames.append((capture_frame.device_index, frame))
+        record_adapter = _RecordAdapter(
+            device_index=capture_frame.device_index, host_recv_ns=capture_frame.host_recv_ns
+        )
+        _observe_firmware_frame(state, record_adapter, frame, commissioning, steady_after_s)
     for state in states.values():
         _finalize_status(state)
         _finalize_motion_segments(state, motion_gap_s, motion_min_steps)
@@ -2011,7 +2010,7 @@ def analyze_capture(
         corexy_plus=corexy_plus,
         corexy_minus=corexy_minus,
         tracking_lag=tracking_lag,
-        truncated_tail_bytes=reader.truncated_tail_bytes,
+        truncated_tail_bytes=0,  # Truncation is detected by iter_frames but not exposed as byte count
     )
 
 

@@ -157,12 +157,19 @@ class CaptureFrame:
     When the JSONL line is an opaque or decode_error, this structure maps it to the
     accounting that analyze.py expects: opaque and decode_error both increment
     decode_errors per device.
+
+    When is_device_table is True, this represents a device table entry with usb_path,
+    product, and serial populated; frame is None in this case.
     """
 
     device_index: int
     host_recv_ns: int
-    frame: Frame | None  # None for decode_error or opaque
+    frame: Frame | None  # None for decode_error, opaque, or device_table
     is_decode_error: bool  # True for both decode_error and opaque lines
+    is_device_table: bool = False
+    usb_path: str = ""
+    product: str = ""
+    serial: str = ""
 
 
 def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
@@ -248,13 +255,18 @@ def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
             continue
 
         if t == "device":
-            # Store device table info
+            # Yield device table info
             device_index = obj["device"]
-            device_table[device_index] = {
-                "usb_path": obj["usb_path"],
-                "product": obj["product"],
-                "serial": obj["serial"],
-            }
+            yield CaptureFrame(
+                device_index=device_index,
+                host_recv_ns=obj["host_ns"],
+                frame=None,
+                is_decode_error=False,
+                is_device_table=True,
+                usb_path=obj["usb_path"],
+                product=obj["product"],
+                serial=obj["serial"],
+            )
             continue
 
         if t == "frame":
@@ -277,6 +289,7 @@ def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
             )
 
             # Build payload dict (all fields except header fields, device, host_ns, t, kind)
+            # Filter out None values (from optional Rust fields) to match Python decoder behavior
             excluded_keys = {
                 "protocol_version",
                 "header_len",
@@ -293,7 +306,7 @@ def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
                 "t",
                 "kind",
             }
-            payload = {k: v for k, v in obj.items() if k not in excluded_keys}
+            payload = {k: v for k, v in obj.items() if k not in excluded_keys and v is not None}
 
             # Frame.raw_payload is not available from JSONL; set to empty bytes
             frame = Frame(header=header, payload=payload, raw_payload=b"")
