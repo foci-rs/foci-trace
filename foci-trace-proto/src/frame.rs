@@ -98,7 +98,8 @@ pub fn decode_frame(data: &[u8]) -> Result<Frame, DecodeError> {
         return Err(DecodeError::Truncated(data.len()));
     }
 
-    let header = FrameHeader::parse(data)?;
+    // Parse header without payload bounds check
+    let header = FrameHeader::parse_unchecked(data)?;
     let payload_start = usize::from(header.header_len);
     let payload_end = payload_start + usize::from(header.payload_len);
 
@@ -117,6 +118,17 @@ pub fn decode_frame(data: &[u8]) -> Result<Frame, DecodeError> {
                 payload: Bytes::copy_from_slice(payload),
             },
         });
+    }
+
+    // Apply payload bounds check for supported versions
+    use crate::header::{ProtocolError, max_payload_len};
+    let max_len = max_payload_len(header.frame_type);
+    if usize::from(header.payload_len) > max_len {
+        return Err(DecodeError::Header(ProtocolError::PayloadLengthTooLarge(
+            header.payload_len,
+            max_len,
+            header.frame_type,
+        )));
     }
 
     let body = match header.frame_type {
@@ -138,4 +150,56 @@ pub fn decode_frame(data: &[u8]) -> Result<Frame, DecodeError> {
     };
 
     Ok(Frame { header, body })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::header::{FRAME_HEADER_LEN, FRAME_MAGIC};
+
+    fn build_frame(protocol_version: u8, frame_type: u8, payload: &[u8]) -> Vec<u8> {
+        let mut frame = Vec::new();
+        frame.extend_from_slice(FRAME_MAGIC);
+        frame.push(protocol_version);
+        frame.push(FRAME_HEADER_LEN as u8);
+        frame.push(frame_type);
+        frame.push(0); // flags
+        frame.extend_from_slice(&(payload.len() as u16).to_le_bytes());
+        frame.push(0); // source_kind
+        frame.push(0); // source_index
+        frame.extend_from_slice(&0u32.to_le_bytes()); // sequence
+        frame.extend_from_slice(&0u64.to_le_bytes()); // timestamp_ticks
+        frame.extend_from_slice(&0u32.to_le_bytes()); // boot_id
+        frame.extend_from_slice(&0u32.to_le_bytes()); // reserved (pad to 32 bytes)
+        frame.extend(payload.iter().copied());
+        frame
+    }
+
+    #[test]
+    fn test_unsupported_version_frame_with_oversized_payload_is_opaque() {
+        // Build a frame with an unsupported protocol version (99) and a critical frame type (1)
+        // with a 97-byte payload. For supported versions, critical frames have a max payload
+        // of 92 bytes, so this would be rejected with PayloadLengthTooLarge. But since the
+        // version is unsupported, it should be treated as Opaque with UnsupportedVersion.
+        let payload = vec![0xAA; 97];
+        let frame_data = build_frame(99, FRAME_TYPE_CRITICAL, &payload);
+
+        let result = decode_frame(&frame_data);
+        assert!(result.is_ok(), "Frame should decode, got: {:?}", result);
+
+        let frame = result.unwrap();
+        assert_eq!(frame.header.protocol_version, 99);
+
+        match frame.body {
+            FrameBody::Opaque { reason, payload: p } => {
+                assert_eq!(reason, OpaqueReason::UnsupportedVersion);
+                assert_eq!(p.len(), 97);
+                assert_eq!(&p[..], &payload[..]);
+            }
+            _ => panic!(
+                "Expected Opaque body with UnsupportedVersion, got: {:?}",
+                frame.body
+            ),
+        }
+    }
 }

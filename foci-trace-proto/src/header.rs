@@ -78,6 +78,19 @@ impl FrameHeader {
     /// Returns an error if the data is too short, the magic is wrong, the header length is
     /// unsupported, or the payload length exceeds the maximum for the frame type.
     pub fn parse(data: &[u8]) -> Result<Self, ProtocolError> {
+        Self::parse_internal(data, true)
+    }
+
+    /// Parse a frame header without checking payload length bounds.
+    ///
+    /// Used by decode_frame to defer payload length checking until after the protocol
+    /// version is known. For unsupported versions, oversized payloads are kept opaque
+    /// instead of being rejected.
+    pub(crate) fn parse_unchecked(data: &[u8]) -> Result<Self, ProtocolError> {
+        Self::parse_internal(data, false)
+    }
+
+    fn parse_internal(data: &[u8], check_payload_bounds: bool) -> Result<Self, ProtocolError> {
         if data.len() < FRAME_HEADER_LEN {
             return Err(ProtocolError::TruncatedHeader);
         }
@@ -91,13 +104,15 @@ impl FrameHeader {
 
         let frame_type = data[6];
         let payload_len = u16::from_le_bytes(data[8..10].try_into().unwrap());
-        let max_len = max_payload_len(frame_type);
-        if usize::from(payload_len) > max_len {
-            return Err(ProtocolError::PayloadLengthTooLarge(
-                payload_len,
-                max_len,
-                frame_type,
-            ));
+        if check_payload_bounds {
+            let max_len = max_payload_len(frame_type);
+            if usize::from(payload_len) > max_len {
+                return Err(ProtocolError::PayloadLengthTooLarge(
+                    payload_len,
+                    max_len,
+                    frame_type,
+                ));
+            }
         }
 
         Ok(Self {
