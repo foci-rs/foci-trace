@@ -3,7 +3,8 @@
 use std::io::{Read, Write};
 
 use foci_trace_capture::{
-    CaptureError, CaptureReader, RECORD_TYPE_DEVICE_TABLE, RECORD_TYPE_FIRMWARE_FRAME, open_capture,
+    CaptureError, CaptureReader, RECORD_TYPE_DEVICE_TABLE, RECORD_TYPE_FIRMWARE_FRAME,
+    RECORD_TYPE_HOST_LOSS, open_capture,
 };
 use foci_trace_proto::{Frame, FrameBody, OpaqueReason, decode_frame};
 use serde_json::json;
@@ -97,6 +98,42 @@ pub fn run_decode<R: Read + 'static, W: Write>(
                     )?;
                 }
             },
+            RECORD_TYPE_HOST_LOSS => {
+                if record.payload.len() < 32 {
+                    writeln!(
+                        output,
+                        "{}",
+                        json!({
+                            "t": "decode_error",
+                            "device": record.device_index,
+                            "host_ns": record.host_recv_ns,
+                            "reason": "host loss payload too short",
+                            "raw_hex": hex::encode(&record.payload),
+                        })
+                    )?;
+                } else {
+                    let interval_start_ns =
+                        u64::from_le_bytes(record.payload[0..8].try_into().unwrap());
+                    let channel_drops =
+                        u64::from_le_bytes(record.payload[8..16].try_into().unwrap());
+                    let resync_bytes =
+                        u64::from_le_bytes(record.payload[16..24].try_into().unwrap());
+                    let usb_errors = u64::from_le_bytes(record.payload[24..32].try_into().unwrap());
+                    writeln!(
+                        output,
+                        "{}",
+                        json!({
+                            "t": "host_loss",
+                            "device": record.device_index,
+                            "host_ns": record.host_recv_ns,
+                            "interval_start_ns": interval_start_ns,
+                            "channel_drops": channel_drops,
+                            "resync_bytes": resync_bytes,
+                            "usb_errors": usb_errors,
+                        })
+                    )?;
+                }
+            }
             _ => {
                 // Unknown record types are already skipped by the reader
             }

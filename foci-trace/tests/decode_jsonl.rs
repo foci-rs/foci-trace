@@ -2,7 +2,7 @@
 
 use std::io::Cursor;
 
-use foci_trace_capture::{CaptureClock, CaptureWriter};
+use foci_trace_capture::{CaptureClock, CaptureWriter, HostLoss};
 
 /// Create a minimal capture with only the file header.
 fn fixture_header_only() -> Vec<u8> {
@@ -211,6 +211,61 @@ fn build_frame_with_type(frame_type: u8, payload: &[u8]) -> Vec<u8> {
 /// Build a malformed frame (too short header).
 fn build_malformed_frame() -> Vec<u8> {
     vec![0xAA, 0xBB, 0xCC, 0xDD] // Only 4 bytes, not a valid frame
+}
+
+/// Create a capture with a host loss record.
+fn fixture_host_loss() -> Vec<u8> {
+    let mut buf = Vec::new();
+    let clock = CaptureClock::new().expect("create clock");
+    let mut writer = CaptureWriter::new(&mut buf, &clock).expect("write header");
+    let host_ns = clock.host_recv_ns().expect("get host_ns");
+    writer
+        .write_device_table(
+            0,
+            host_ns,
+            "/dev/bus/usb/001/002",
+            "TestDevice",
+            "ABC123",
+            &[0x01, 0x02],
+        )
+        .expect("write device");
+    let counts = HostLoss {
+        channel_drops: 123,
+        resync_bytes: 456,
+        usb_errors: 789,
+    };
+    writer
+        .write_host_loss(0, 1000, 2000, counts)
+        .expect("write host loss");
+    buf
+}
+
+/// Create a capture with a short host loss payload.
+fn fixture_host_loss_short() -> Vec<u8> {
+    let mut buf = Vec::new();
+    let clock = CaptureClock::new().expect("create clock");
+    let host_ns = clock.host_recv_ns().expect("get host_ns");
+    // Manually write the file header
+    buf.extend_from_slice(&0x46525446u32.to_le_bytes()); // FILE_MAGIC
+    buf.extend_from_slice(&1u16.to_le_bytes()); // FILE_VERSION
+    buf.extend_from_slice(&32u16.to_le_bytes()); // FILE_HEADER_LEN
+    buf.extend_from_slice(&clock.start_unix_ns().to_le_bytes());
+    buf.extend_from_slice(&clock.start_mono_ns().to_le_bytes());
+    buf.extend_from_slice(&0u64.to_le_bytes()); // reserved
+
+    // Manually write a host loss record with short payload (16 bytes instead of 32)
+    buf.extend_from_slice(&0x52525446u32.to_le_bytes()); // RECORD_MAGIC
+    buf.push(1); // RECORD_VERSION
+    buf.push(3); // RECORD_TYPE_HOST_LOSS
+    buf.extend_from_slice(&32u16.to_le_bytes()); // RECORD_HEADER_LEN
+    buf.extend_from_slice(&0u16.to_le_bytes()); // device_index
+    buf.extend_from_slice(&0u16.to_le_bytes()); // flags
+    buf.extend_from_slice(&host_ns.to_le_bytes()); // host_recv_ns
+    buf.extend_from_slice(&16u32.to_le_bytes()); // payload_len (too short)
+    buf.extend_from_slice(&0u64.to_le_bytes()); // reserved
+    buf.extend_from_slice(&[0u8; 16]); // short payload
+
+    buf
 }
 
 #[test]
@@ -608,4 +663,65 @@ fn test_decode_event_v22() {
 #[test]
 fn test_decode_metadata_v22() {
     test_golden_frame_kind("metadata_v22.bin", "metadata_v22.json", "metadata");
+}
+
+#[test]
+fn test_decode_host_loss() {
+    let capture = fixture_host_loss();
+    let mut output = Vec::new();
+    let result = foci_trace::decode::run_decode(
+        foci_trace::args::DecodeArgs {
+            input: None,
+            jsonl: true,
+        },
+        Cursor::new(capture),
+        &mut output,
+    );
+
+    assert!(result.is_ok());
+    let output_str = String::from_utf8(output).expect("valid UTF-8");
+    let lines: Vec<&str> = output_str.trim().lines().collect();
+
+    // Should have schema, header, device, and host_loss
+    assert!(lines.len() >= 4, "output: {}", output_str);
+
+    // Find the host_loss line
+    let host_loss_line = lines.iter().find(|l| l.contains(r#""t":"host_loss""#));
+    assert!(host_loss_line.is_some(), "output: {}", output_str);
+    let host_loss = host_loss_line.unwrap();
+    assert!(host_loss.contains(r#""device":0"#));
+    assert!(host_loss.contains(r#""host_ns":2000"#));
+    assert!(host_loss.contains(r#""interval_start_ns":1000"#));
+    assert!(host_loss.contains(r#""channel_drops":123"#));
+    assert!(host_loss.contains(r#""resync_bytes":456"#));
+    assert!(host_loss.contains(r#""usb_errors":789"#));
+}
+
+#[test]
+fn test_decode_host_loss_short_payload() {
+    let capture = fixture_host_loss_short();
+    let mut output = Vec::new();
+    let result = foci_trace::decode::run_decode(
+        foci_trace::args::DecodeArgs {
+            input: None,
+            jsonl: true,
+        },
+        Cursor::new(capture),
+        &mut output,
+    );
+
+    assert!(result.is_ok());
+    let output_str = String::from_utf8(output).expect("valid UTF-8");
+    let lines: Vec<&str> = output_str.trim().lines().collect();
+
+    // Should have schema, header, and decode_error
+    assert!(lines.len() >= 3, "output: {}", output_str);
+
+    // Find the decode_error line
+    let error_line = lines.iter().find(|l| l.contains(r#""t":"decode_error""#));
+    assert!(error_line.is_some(), "output: {}", output_str);
+    let error = error_line.unwrap();
+    assert!(error.contains(r#""device":0"#));
+    assert!(error.contains(r#""reason":"host loss payload too short""#));
+    assert!(error.contains(r#""raw_hex":"#));
 }
