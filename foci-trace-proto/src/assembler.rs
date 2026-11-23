@@ -1,63 +1,8 @@
 use bytes::{Buf, Bytes, BytesMut};
-use thiserror::Error;
 
-pub const FRAME_HEADER_LEN: usize = 32;
-pub const FRAME_MAGIC: &[u8; 4] = b"FTRC";
+use crate::header::{FRAME_HEADER_LEN, FRAME_MAGIC, FrameHeader, ProtocolError};
 
-#[derive(Debug, Error)]
-pub enum ProtocolError {
-    #[error("bad FTRC magic")]
-    BadMagic,
-    #[error("unsupported FTRC header length {0}")]
-    UnsupportedHeaderLength(u8),
-    #[error("truncated FTRC header")]
-    TruncatedHeader,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FrameHeader {
-    pub protocol_version: u8,
-    pub frame_type: u8,
-    pub flags: u8,
-    pub payload_len: u16,
-    pub source_kind: u8,
-    pub source_index: u8,
-    pub sequence: u32,
-    pub timestamp_ticks: u64,
-    pub boot_id: u32,
-}
-
-impl FrameHeader {
-    pub fn parse(data: &[u8]) -> Result<Self, ProtocolError> {
-        if data.len() < FRAME_HEADER_LEN {
-            return Err(ProtocolError::TruncatedHeader);
-        }
-        if &data[0..4] != FRAME_MAGIC {
-            return Err(ProtocolError::BadMagic);
-        }
-        let header_len = data[5];
-        if usize::from(header_len) != FRAME_HEADER_LEN {
-            return Err(ProtocolError::UnsupportedHeaderLength(header_len));
-        }
-
-        Ok(Self {
-            protocol_version: data[4],
-            frame_type: data[6],
-            flags: data[7],
-            payload_len: u16::from_le_bytes(data[8..10].try_into().unwrap()),
-            source_kind: data[10],
-            source_index: data[11],
-            sequence: u32::from_le_bytes(data[12..16].try_into().unwrap()),
-            timestamp_ticks: u64::from_le_bytes(data[16..24].try_into().unwrap()),
-            boot_id: u32::from_le_bytes(data[24..28].try_into().unwrap()),
-        })
-    }
-
-    pub fn frame_len(&self) -> usize {
-        FRAME_HEADER_LEN + usize::from(self.payload_len)
-    }
-}
-
+/// Assembles complete frames from streaming data.
 #[derive(Debug, Default)]
 pub struct FrameAssembler {
     buffer: BytesMut,
@@ -65,6 +10,7 @@ pub struct FrameAssembler {
 }
 
 impl FrameAssembler {
+    /// Create a new frame assembler.
     pub fn new() -> Self {
         Self {
             buffer: BytesMut::with_capacity(8192),
@@ -72,6 +18,10 @@ impl FrameAssembler {
         }
     }
 
+    /// Push new data into the assembler and extract complete frames.
+    ///
+    /// Returns all complete frames found in the buffer. Partial frames remain buffered. Returns an
+    /// error if a frame header is malformed.
     pub fn push(&mut self, data: &[u8]) -> Result<Vec<Bytes>, ProtocolError> {
         self.buffer.extend_from_slice(data);
         let mut frames = Vec::new();
@@ -98,12 +48,14 @@ impl FrameAssembler {
         Ok(frames)
     }
 
+    /// Take and reset the count of bytes discarded during resyncing.
     pub fn take_discarded_bytes(&mut self) -> u64 {
         let discarded = self.discarded_bytes;
         self.discarded_bytes = 0;
         discarded
     }
 
+    /// Clear the buffer and count all bytes as discarded.
     pub fn clear(&mut self) {
         self.discarded_bytes = self
             .discarded_bytes

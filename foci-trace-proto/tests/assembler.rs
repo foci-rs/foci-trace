@@ -1,4 +1,4 @@
-use foci_trace::protocol::{FrameAssembler, FrameHeader};
+use foci_trace_proto::{FrameAssembler, FrameHeader};
 
 fn frame(seq: u32, payload: &[u8]) -> Vec<u8> {
     let mut data = Vec::new();
@@ -67,4 +67,13 @@ fn assembler_resyncs_after_leading_garbage() {
     assert_eq!(FrameHeader::parse(&frames[0]).unwrap().sequence, 9);
     assert_eq!(assembler.take_discarded_bytes(), 7);
     assert_eq!(assembler.push(&frame(10, b"next")).unwrap().len(), 1);
+}
+
+#[test]
+fn header_len_is_parsed() {
+    let raw = frame(1, b"a");
+
+    let header = FrameHeader::parse(&raw).unwrap();
+
+    assert_eq!(header.header_len, 32);
 }

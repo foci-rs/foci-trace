@@ -15,6 +15,7 @@ path = "src/main.rs"
 bytes = "1"
 clap = { version = "4", features = ["derive"] }
 crossbeam-channel = "0.5"
+foci-trace-proto = { path = "../foci-trace-proto" }
 libc = "0.2"
 nusb = "0.2"
 thiserror = "2"
