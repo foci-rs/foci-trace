@@ -145,24 +145,33 @@ impl<'a, R: Read> Iterator for RecordIterator<'a, R> {
         }
 
         loop {
-            // Read record header
+            // Read record header using read() to track partial bytes
             let mut header = [0u8; RECORD_HEADER_LEN as usize];
-            match self.reader.source.read_exact(&mut header) {
-                Ok(()) => {}
-                Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => {
-                    // Check if we got any partial data
-                    let mut temp_header = [0u8; RECORD_HEADER_LEN as usize];
-                    if let Ok(n) = self.reader.source.read(&mut temp_header)
-                        && n > 0
-                    {
-                        self.reader.truncated_tail_bytes = n;
+            let mut total = 0;
+            loop {
+                match self.reader.source.read(&mut header[total..]) {
+                    Ok(0) => {
+                        // EOF
+                        if total > 0 {
+                            self.reader.truncated_tail_bytes = total;
+                        }
+                        self.reader.done = true;
+                        return None;
                     }
-                    self.reader.done = true;
-                    return None;
-                }
-                Err(e) => {
-                    self.reader.done = true;
-                    return Some(Err(CaptureError::Io(e)));
+                    Ok(n) => {
+                        total += n;
+                        if total == RECORD_HEADER_LEN as usize {
+                            break;
+                        }
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => {
+                        // Retry on interrupt
+                        continue;
+                    }
+                    Err(e) => {
+                        self.reader.done = true;
+                        return Some(Err(CaptureError::Io(e)));
+                    }
                 }
             }
 
@@ -180,18 +189,31 @@ impl<'a, R: Read> Iterator for RecordIterator<'a, R> {
             let host_recv_ns = u64::from_le_bytes(header[12..20].try_into().unwrap());
             let payload_len = u32::from_le_bytes(header[20..24].try_into().unwrap());
 
-            // Read payload
+            // Read payload using read() to track partial bytes
             let mut payload = vec![0u8; payload_len as usize];
-            match self.reader.source.read_exact(&mut payload) {
-                Ok(()) => {}
-                Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => {
-                    self.reader.truncated_tail_bytes = RECORD_HEADER_LEN as usize + payload.len();
-                    self.reader.done = true;
-                    return None;
-                }
-                Err(e) => {
-                    self.reader.done = true;
-                    return Some(Err(CaptureError::Io(e)));
+            let mut total = 0;
+            loop {
+                match self.reader.source.read(&mut payload[total..]) {
+                    Ok(0) => {
+                        // EOF with partial payload
+                        self.reader.truncated_tail_bytes = RECORD_HEADER_LEN as usize + total;
+                        self.reader.done = true;
+                        return None;
+                    }
+                    Ok(n) => {
+                        total += n;
+                        if total == payload_len as usize {
+                            break;
+                        }
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => {
+                        // Retry on interrupt
+                        continue;
+                    }
+                    Err(e) => {
+                        self.reader.done = true;
+                        return Some(Err(CaptureError::Io(e)));
+                    }
                 }
             }
 
@@ -263,5 +285,75 @@ mod tests {
 
         let records: Vec<_> = reader.records().collect();
         assert_eq!(records.len(), 0);
+    }
+
+    #[test]
+    fn test_truncated_header_at_5_bytes() {
+        // Create a valid file header + partial record header (5 bytes)
+        let mut data = vec![0u8; FILE_HEADER_LEN as usize];
+        data[0..4].copy_from_slice(&FILE_MAGIC.to_le_bytes());
+        data[4..6].copy_from_slice(&FILE_VERSION.to_le_bytes());
+        data[6..8].copy_from_slice(&FILE_HEADER_LEN.to_le_bytes());
+        data[8..16].copy_from_slice(&1000u64.to_le_bytes());
+        data[16..24].copy_from_slice(&2000u64.to_le_bytes());
+
+        // Append 5 bytes of a record header (truncated)
+        data.extend_from_slice(&[0xAA, 0xBB, 0xCC, 0xDD, 0xEE]);
+
+        let mut reader = CaptureReader::new(Cursor::new(data)).expect("parse header");
+        let records: Vec<_> = reader.records().collect();
+        assert_eq!(records.len(), 0);
+        assert_eq!(reader.truncated_tail_bytes(), 5);
+    }
+
+    #[test]
+    fn test_truncated_header_at_15_bytes() {
+        // Create a valid file header + partial record header (15 bytes)
+        let mut data = vec![0u8; FILE_HEADER_LEN as usize];
+        data[0..4].copy_from_slice(&FILE_MAGIC.to_le_bytes());
+        data[4..6].copy_from_slice(&FILE_VERSION.to_le_bytes());
+        data[6..8].copy_from_slice(&FILE_HEADER_LEN.to_le_bytes());
+        data[8..16].copy_from_slice(&1000u64.to_le_bytes());
+        data[16..24].copy_from_slice(&2000u64.to_le_bytes());
+
+        // Append 15 bytes of a record header (truncated)
+        data.extend_from_slice(&[0xBB; 15]);
+
+        let mut reader = CaptureReader::new(Cursor::new(data)).expect("parse header");
+        let records: Vec<_> = reader.records().collect();
+        assert_eq!(records.len(), 0);
+        assert_eq!(reader.truncated_tail_bytes(), 15);
+    }
+
+    #[test]
+    fn test_truncated_payload_at_half() {
+        // Create a valid file header + complete record header + partial payload
+        let mut data = vec![0u8; FILE_HEADER_LEN as usize];
+        data[0..4].copy_from_slice(&FILE_MAGIC.to_le_bytes());
+        data[4..6].copy_from_slice(&FILE_VERSION.to_le_bytes());
+        data[6..8].copy_from_slice(&FILE_HEADER_LEN.to_le_bytes());
+        data[8..16].copy_from_slice(&1000u64.to_le_bytes());
+        data[16..24].copy_from_slice(&2000u64.to_le_bytes());
+
+        // Append a complete record header
+        data.extend_from_slice(&RECORD_MAGIC.to_le_bytes()); // magic
+        data.push(RECORD_VERSION); // version
+        data.push(RECORD_TYPE_FIRMWARE_FRAME); // type
+        data.extend_from_slice(&RECORD_HEADER_LEN.to_le_bytes()); // header_len
+        data.extend_from_slice(&0u16.to_le_bytes()); // device_index
+        data.extend_from_slice(&0u16.to_le_bytes()); // flags
+        data.extend_from_slice(&3000u64.to_le_bytes()); // host_recv_ns
+        let payload_len = 100u32;
+        data.extend_from_slice(&payload_len.to_le_bytes()); // payload_len
+        data.extend_from_slice(&0u64.to_le_bytes()); // reserved
+
+        // Append only half of the expected payload
+        data.extend_from_slice(&vec![0xCC; 50]);
+
+        let mut reader = CaptureReader::new(Cursor::new(data)).expect("parse header");
+        let records: Vec<_> = reader.records().collect();
+        assert_eq!(records.len(), 0);
+        // Should be: full header (24 bytes) + partial payload (50 bytes) = 74
+        assert_eq!(reader.truncated_tail_bytes(), RECORD_HEADER_LEN as usize + 50);
     }
 }
