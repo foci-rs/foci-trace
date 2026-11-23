@@ -240,6 +240,94 @@ fn fixture_host_loss() -> Vec<u8> {
     buf
 }
 
+/// Create a capture with an empty device table payload.
+fn fixture_device_table_empty() -> Vec<u8> {
+    let mut buf = Vec::new();
+    let clock = CaptureClock::new().expect("create clock");
+    let host_ns = clock.host_recv_ns().expect("get host_ns");
+    // Manually write the file header
+    buf.extend_from_slice(&0x46525446u32.to_le_bytes()); // FILE_MAGIC
+    buf.extend_from_slice(&1u16.to_le_bytes()); // FILE_VERSION
+    buf.extend_from_slice(&32u16.to_le_bytes()); // FILE_HEADER_LEN
+    buf.extend_from_slice(&clock.start_unix_ns().to_le_bytes());
+    buf.extend_from_slice(&clock.start_mono_ns().to_le_bytes());
+    buf.extend_from_slice(&0u64.to_le_bytes()); // reserved
+
+    // Manually write a device table record with empty payload
+    buf.extend_from_slice(&0x52525446u32.to_le_bytes()); // RECORD_MAGIC
+    buf.push(1); // RECORD_VERSION
+    buf.push(1); // RECORD_TYPE_DEVICE_TABLE
+    buf.extend_from_slice(&32u16.to_le_bytes()); // RECORD_HEADER_LEN
+    buf.extend_from_slice(&0u16.to_le_bytes()); // device_index
+    buf.extend_from_slice(&0u16.to_le_bytes()); // flags
+    buf.extend_from_slice(&host_ns.to_le_bytes()); // host_recv_ns
+    buf.extend_from_slice(&0u32.to_le_bytes()); // payload_len = 0
+    buf.extend_from_slice(&0u64.to_le_bytes()); // reserved
+    // No payload
+
+    // Add a valid frame after the malformed device table
+    let frame = build_valid_critical_frame();
+    buf.extend_from_slice(&0x52525446u32.to_le_bytes()); // RECORD_MAGIC
+    buf.push(1); // RECORD_VERSION
+    buf.push(2); // RECORD_TYPE_FIRMWARE_FRAME
+    buf.extend_from_slice(&32u16.to_le_bytes()); // RECORD_HEADER_LEN
+    buf.extend_from_slice(&0u16.to_le_bytes()); // device_index
+    buf.extend_from_slice(&0u16.to_le_bytes()); // flags
+    buf.extend_from_slice(&(host_ns + 1000).to_le_bytes()); // host_recv_ns
+    buf.extend_from_slice(&(frame.len() as u32).to_le_bytes()); // payload_len
+    buf.extend_from_slice(&0u64.to_le_bytes()); // reserved
+    buf.extend_from_slice(&frame);
+
+    buf
+}
+
+/// Create a capture with a device table payload where length prefix exceeds available bytes.
+fn fixture_device_table_short() -> Vec<u8> {
+    let mut buf = Vec::new();
+    let clock = CaptureClock::new().expect("create clock");
+    let host_ns = clock.host_recv_ns().expect("get host_ns");
+    // Manually write the file header
+    buf.extend_from_slice(&0x46525446u32.to_le_bytes()); // FILE_MAGIC
+    buf.extend_from_slice(&1u16.to_le_bytes()); // FILE_VERSION
+    buf.extend_from_slice(&32u16.to_le_bytes()); // FILE_HEADER_LEN
+    buf.extend_from_slice(&clock.start_unix_ns().to_le_bytes());
+    buf.extend_from_slice(&clock.start_mono_ns().to_le_bytes());
+    buf.extend_from_slice(&0u64.to_le_bytes()); // reserved
+
+    // Manually write a device table record with length prefix exceeding payload
+    buf.extend_from_slice(&0x52525446u32.to_le_bytes()); // RECORD_MAGIC
+    buf.push(1); // RECORD_VERSION
+    buf.push(1); // RECORD_TYPE_DEVICE_TABLE
+    buf.extend_from_slice(&32u16.to_le_bytes()); // RECORD_HEADER_LEN
+    buf.extend_from_slice(&0u16.to_le_bytes()); // device_index
+    buf.extend_from_slice(&0u16.to_le_bytes()); // flags
+    buf.extend_from_slice(&host_ns.to_le_bytes()); // host_recv_ns
+
+    // Build a payload with a length prefix that exceeds available bytes
+    let mut payload = Vec::new();
+    payload.extend_from_slice(&100u16.to_le_bytes()); // usb_path_len = 100 (too large)
+    payload.extend_from_slice(b"short"); // only 5 bytes
+
+    buf.extend_from_slice(&(payload.len() as u32).to_le_bytes()); // payload_len
+    buf.extend_from_slice(&0u64.to_le_bytes()); // reserved
+    buf.extend_from_slice(&payload);
+
+    // Add a valid frame after the malformed device table
+    let frame = build_valid_critical_frame();
+    buf.extend_from_slice(&0x52525446u32.to_le_bytes()); // RECORD_MAGIC
+    buf.push(1); // RECORD_VERSION
+    buf.push(2); // RECORD_TYPE_FIRMWARE_FRAME
+    buf.extend_from_slice(&32u16.to_le_bytes()); // RECORD_HEADER_LEN
+    buf.extend_from_slice(&0u16.to_le_bytes()); // device_index
+    buf.extend_from_slice(&0u16.to_le_bytes()); // flags
+    buf.extend_from_slice(&(host_ns + 1000).to_le_bytes()); // host_recv_ns
+    buf.extend_from_slice(&(frame.len() as u32).to_le_bytes()); // payload_len
+    buf.extend_from_slice(&0u64.to_le_bytes()); // reserved
+    buf.extend_from_slice(&frame);
+
+    buf
+}
+
 /// Create a capture with a short host loss payload.
 fn fixture_host_loss_short() -> Vec<u8> {
     let mut buf = Vec::new();
@@ -724,4 +812,74 @@ fn test_decode_host_loss_short_payload() {
     assert!(error.contains(r#""device":0"#));
     assert!(error.contains(r#""reason":"host loss payload too short""#));
     assert!(error.contains(r#""raw_hex":"#));
+}
+
+#[test]
+fn test_decode_device_table_empty_payload() {
+    let capture = fixture_device_table_empty();
+    let mut output = Vec::new();
+    let result = foci_trace::decode::run_decode(
+        foci_trace::args::DecodeArgs {
+            input: None,
+            jsonl: true,
+        },
+        Cursor::new(capture),
+        &mut output,
+    );
+
+    assert!(result.is_ok());
+    let output_str = String::from_utf8(output).expect("valid UTF-8");
+    let lines: Vec<&str> = output_str.trim().lines().collect();
+
+    // Should have schema, header, device (with empty fields), and frame
+    assert!(lines.len() >= 4, "output: {}", output_str);
+
+    // Find the device line
+    let device_line = lines.iter().find(|l| l.contains(r#""t":"device""#));
+    assert!(device_line.is_some(), "output: {}", output_str);
+    let device = device_line.unwrap();
+    // Device should have empty strings for all fields
+    assert!(device.contains(r#""usb_path":"""#));
+    assert!(device.contains(r#""product":"""#));
+    assert!(device.contains(r#""serial":"""#));
+    assert!(device.contains(r#""metadata_hex":"""#));
+
+    // Frame should still decode
+    let frame_line = lines.iter().find(|l| l.contains(r#""t":"frame""#));
+    assert!(frame_line.is_some(), "output: {}", output_str);
+}
+
+#[test]
+fn test_decode_device_table_short_payload() {
+    let capture = fixture_device_table_short();
+    let mut output = Vec::new();
+    let result = foci_trace::decode::run_decode(
+        foci_trace::args::DecodeArgs {
+            input: None,
+            jsonl: true,
+        },
+        Cursor::new(capture),
+        &mut output,
+    );
+
+    assert!(result.is_ok());
+    let output_str = String::from_utf8(output).expect("valid UTF-8");
+    let lines: Vec<&str> = output_str.trim().lines().collect();
+
+    // Should have schema, header, device (with empty fields), and frame
+    assert!(lines.len() >= 4, "output: {}", output_str);
+
+    // Find the device line
+    let device_line = lines.iter().find(|l| l.contains(r#""t":"device""#));
+    assert!(device_line.is_some(), "output: {}", output_str);
+    let device = device_line.unwrap();
+    // Device should have empty strings for all fields when length prefix exceeds payload
+    assert!(device.contains(r#""usb_path":"""#));
+    assert!(device.contains(r#""product":"""#));
+    assert!(device.contains(r#""serial":"""#));
+    assert!(device.contains(r#""metadata_hex":"""#));
+
+    // Frame should still decode
+    let frame_line = lines.iter().find(|l| l.contains(r#""t":"frame""#));
+    assert!(frame_line.is_some(), "output: {}", output_str);
 }

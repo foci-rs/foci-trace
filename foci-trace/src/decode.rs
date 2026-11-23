@@ -161,24 +161,41 @@ struct DeviceTable {
 fn decode_device_table(payload: &[u8]) -> DeviceTable {
     let mut offset = 0;
 
-    let usb_path_len = u16::from_le_bytes(payload[offset..offset + 2].try_into().unwrap()) as usize;
-    offset += 2;
-    let usb_path = String::from_utf8_lossy(&payload[offset..offset + usb_path_len]).to_string();
-    offset += usb_path_len;
+    // Helper to safely read a string field
+    let read_string = |offset: &mut usize| -> Option<String> {
+        if *offset + 2 > payload.len() {
+            return None;
+        }
+        let len = u16::from_le_bytes(payload[*offset..*offset + 2].try_into().unwrap()) as usize;
+        *offset += 2;
+        let end = *offset + len;
+        if end > payload.len() {
+            return None;
+        }
+        let s = String::from_utf8_lossy(&payload[*offset..end]).to_string();
+        *offset = end;
+        Some(s)
+    };
 
-    let product_len = u16::from_le_bytes(payload[offset..offset + 2].try_into().unwrap()) as usize;
-    offset += 2;
-    let product = String::from_utf8_lossy(&payload[offset..offset + product_len]).to_string();
-    offset += product_len;
+    // Read usb_path, product, serial
+    let usb_path = read_string(&mut offset).unwrap_or_default();
+    let product = read_string(&mut offset).unwrap_or_default();
+    let serial = read_string(&mut offset).unwrap_or_default();
 
-    let serial_len = u16::from_le_bytes(payload[offset..offset + 2].try_into().unwrap()) as usize;
-    offset += 2;
-    let serial = String::from_utf8_lossy(&payload[offset..offset + serial_len]).to_string();
-    offset += serial_len;
-
-    let metadata_len = u32::from_le_bytes(payload[offset..offset + 4].try_into().unwrap()) as usize;
-    offset += 4;
-    let metadata_hex = hex::encode(&payload[offset..offset + metadata_len]);
+    // Read metadata
+    let metadata_hex = if offset + 4 <= payload.len() {
+        let metadata_len =
+            u32::from_le_bytes(payload[offset..offset + 4].try_into().unwrap()) as usize;
+        offset += 4;
+        let end = offset + metadata_len;
+        if end <= payload.len() {
+            hex::encode(&payload[offset..end])
+        } else {
+            String::new()
+        }
+    } else {
+        String::new()
+    };
 
     DeviceTable {
         usb_path,
