@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: Rust checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.98.1
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust
+      - name: cargo fmt
+        run: cargo fmt --all --check
+      - name: cargo clippy
+        run: cargo clippy --workspace -- -D warnings
+      - name: cargo test
+        run: cargo test --workspace
+
+  foci-tune:
+    name: foci-tune builds against candidate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: foci-trace
+      - name: Checkout foci-tune
+        uses: actions/checkout@v7
+        with:
+          repository: foci-rs/foci-tune
+          ref: 6077d45e5abbbf03e3dac7c241b776f72dae76ff
+          path: foci-tune
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.98.1
+      - name: Install Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: foci-tune/web/package-lock.json
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: foci-tune
+          workspaces: foci-tune
+      - name: cargo check foci-tune with candidate foci-trace
+        run: |
+          cd foci-tune
+          cargo check --config 'patch."https://github.com/foci-rs/foci-trace".foci-trace.path="${GITHUB_WORKSPACE}/foci-trace/foci-trace"'
