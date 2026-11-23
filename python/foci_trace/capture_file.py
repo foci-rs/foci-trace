@@ -172,6 +172,36 @@ class CaptureFrame:
     serial: str = ""
 
 
+# Event subsystem and event IDs (from vocabulary)
+_SUBSYSTEM_STEP_TIMER = 2
+_EVENT_PHASE_BOUNDARY = 12
+
+_PHASE_CLASS_NAMES = {0: "accel", 1: "cruise", 2: "decel"}
+
+
+def _enrich_event_payload(payload: dict[str, Any]) -> None:
+    """Add synthetic fields to event payloads to match Python decoder behavior.
+
+    The Python decoder added helper fields like event_name and phase_boundary_channel
+    based on subsystem_id and event_id. The Rust decoder emits only the raw fields,
+    so we add the synthetic fields here for backward compatibility with analyzer code.
+    """
+    subsystem_id = payload.get("subsystem_id")
+    event_id = payload.get("event_id")
+    args = payload.get("args", [])
+
+    if subsystem_id == _SUBSYSTEM_STEP_TIMER and event_id == _EVENT_PHASE_BOUNDARY:
+        payload["event_name"] = "phase_boundary"
+        if len(args) >= 3:
+            payload["phase_boundary_channel"] = args[0]
+            payload["phase_boundary_old_class_name"] = _PHASE_CLASS_NAMES.get(
+                args[1], f"unknown_{args[1]}"
+            )
+            payload["phase_boundary_new_class_name"] = _PHASE_CLASS_NAMES.get(
+                args[2], f"unknown_{args[2]}"
+            )
+
+
 def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
     """Decode capture frames via foci-trace decode --jsonl.
 
@@ -307,6 +337,10 @@ def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
                 "kind",
             }
             payload = {k: v for k, v in obj.items() if k not in excluded_keys and v is not None}
+
+            # Add synthetic fields for events to match Python decoder behavior
+            if obj["frame_type"] == 4:  # FRAME_TYPE_EVENT
+                _enrich_event_payload(payload)
 
             # Frame.raw_payload is not available from JSONL; set to empty bytes
             frame = Frame(header=header, payload=payload, raw_payload=b"")
