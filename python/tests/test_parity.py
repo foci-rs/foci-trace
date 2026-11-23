@@ -6,22 +6,11 @@ from pathlib import Path
 
 from foci_trace.analyze import analyze_capture
 
-# Test captures under docs/artifacts/trace-captures
-_CAPTURE_1 = (
-    Path(__file__).parents[5]
-    / "docs/artifacts/trace-captures/2026-07-20-foc-183-velocity-integral-response"
-    / "foc-183-stepper-x-schema8-stagec6-restart-reproduction-20260725-215914-20260725-215920.bin"
-)
-_CAPTURE_2 = (
-    Path(__file__).parents[5]
-    / "docs/artifacts/trace-captures/2026-07-20-foc-183-velocity-integral-response"
-    / "foc-183-stepper-x-composite-20260720-205724.bin"
-)
-_CAPTURE_3 = (
-    Path(__file__).parents[5]
-    / "docs/artifacts/trace-captures/2026-07-15-foc-181-characterization"
-    / "foc181-4cpms-x-run01-rejected-velocity-envelope-20260716-154236.bin"
-)
+# Captures copied from the project docs/artifacts into the repo so the tests run standalone.
+_CORPUS = Path(__file__).parents[2] / "tests" / "corpus"
+_CAPTURE_1 = _CORPUS / "parity_1.bin"
+_CAPTURE_2 = _CORPUS / "parity_2.bin"
+_CAPTURE_3 = _CORPUS / "parity_3.bin"
 
 
 def _load_expected_json(fixture_name: str) -> dict:
