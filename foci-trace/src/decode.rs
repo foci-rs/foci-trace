@@ -32,7 +32,10 @@ pub fn run_decode<R: Read, W: Write>(
     input: R,
     mut output: W,
 ) -> Result<(), DecodeError> {
-    let mut reader = CaptureReader::new(input)?;
+    let mut reader = CaptureReader::new(input).map_err(|e| match e {
+        CaptureError::Empty => DecodeError::Empty,
+        other => DecodeError::Capture(other),
+    })?;
 
     // Write schema line
     writeln!(output, "{}", json!({"t": "schema", "schema": 1}))?;

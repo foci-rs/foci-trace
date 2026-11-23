@@ -228,7 +228,9 @@ fn test_decode_empty_capture() {
 
     // Should fail with empty capture
     assert!(result.is_err());
-    // Should print error to stderr in real usage
+    let err_msg = result.unwrap_err().to_string();
+    // Should print exactly "empty capture" not "capture error: empty capture"
+    assert_eq!(err_msg, "empty capture");
 }
 
 #[test]
