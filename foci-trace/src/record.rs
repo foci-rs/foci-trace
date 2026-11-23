@@ -16,6 +16,12 @@ use crate::clock::{CaptureClock, ClockError};
 use crate::protocol::{FrameAssembler, ProtocolError};
 use crate::usb::{OpenTraceDevice, UsbTraceError, find_trace_devices};
 
+// Note: foci_trace_usb::session provides FrameSource, pump_source, Backoff, and device
+// discovery helpers. The recorder keeps its own read loop to preserve the complex stop
+// policy (deadline, drain window, writer_failed) covered by existing tests. pump_source's
+// simple AtomicBool stop flag cannot faithfully replicate should_stop_reading's stateful
+// drain behavior without restructuring. Task 15 accepted this as a natural boundary.
+
 #[derive(Debug, Error)]
 pub enum RecordError {
     #[error("io error: {0}")]
