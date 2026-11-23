@@ -6,12 +6,14 @@
 
 mod assembler;
 mod critical;
+mod event;
 mod frame;
 mod header;
 mod status;
 
 pub use assembler::FrameAssembler;
 pub use critical::{ControlDetail, Critical, CurrentPath};
+pub use event::Event;
 pub use frame::{DecodeError, Frame, FrameBody, OpaqueReason, decode_frame};
 pub use header::{FRAME_HEADER_LEN, FRAME_MAGIC, FrameHeader, ProtocolError};
 pub use status::Status;
