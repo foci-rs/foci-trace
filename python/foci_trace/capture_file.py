@@ -3,9 +3,15 @@
 from __future__ import annotations
 
 import io
+import json
+import os
+import shutil
 import struct
+import subprocess
+import tempfile
 from collections.abc import Iterator
 from dataclasses import dataclass
+from typing import Any, BinaryIO
 
 FILE_MAGIC = 0x46525446
 RECORD_MAGIC = 0x52525446
@@ -141,3 +147,190 @@ class CaptureReader:
             if record_type not in (RECORD_TYPE_DEVICE_TABLE, RECORD_TYPE_FIRMWARE_FRAME):
                 continue
             yield CaptureRecord(record_type, device_index, host_recv_ns, payload)
+
+
+@dataclass(frozen=True)
+class CaptureFrame:
+    """Decoded frame from iter_frames adapter.
+
+    Combines capture record metadata (device_index, host_recv_ns) with the decoded frame.
+    When the JSONL line is an opaque or decode_error, this structure maps it to the
+    accounting that analyze.py expects: opaque and decode_error both increment
+    decode_errors per device.
+    """
+
+    device_index: int
+    host_recv_ns: int
+    frame: Frame | None  # None for decode_error or opaque
+    is_decode_error: bool  # True for both decode_error and opaque lines
+
+
+def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
+    """Decode capture frames via foci-trace decode --jsonl.
+
+    Args:
+        source: Path to capture file, or a BinaryIO stream (uses stdin mode).
+
+    Yields:
+        CaptureFrame objects with device_index, host_recv_ns, and either a decoded Frame
+        or a decode_error marker.
+
+    Raises:
+        RuntimeError: If foci-trace binary is not found or exits with nonzero status.
+        FileNotFoundError: If the specified path does not exist.
+
+    The function finds the foci-trace binary via FOCI_TRACE_BIN environment variable,
+    then PATH. It runs `foci-trace decode --jsonl <path>` or with stdin for BinaryIO.
+    JSONL output is streamed line-by-line. Schema and header lines are skipped.
+    Device lines update internal device table state. Frame lines are reconstructed as
+    Frame objects. Opaque and decode_error lines yield CaptureFrame with is_decode_error=True
+    and frame=None, so the analyzer can count decode errors per device.
+
+    Empty captures raise RuntimeError with stderr message "empty capture".
+    Truncated captures yield all successfully decoded frames before the truncation point.
+    Invalid UTF-8 in device strings is handled by the Rust decoder.
+    """
+    from .protocol import Frame, FrameHeader
+
+    # Find the binary
+    binary_path = os.environ.get("FOCI_TRACE_BIN")
+    if binary_path is None:
+        binary_path = shutil.which("foci-trace")
+    if binary_path is None:
+        raise RuntimeError(
+            "foci-trace binary not found. Set FOCI_TRACE_BIN or add foci-trace to PATH."
+        )
+
+    # Determine input mode
+    if isinstance(source, (str, os.PathLike)):
+        # Path mode: pass path as argument
+        args = [binary_path, "decode", "--jsonl", str(source)]
+        stdin_data = None
+    else:
+        # BinaryIO mode: read all data and pass via stdin
+        stdin_data = source.read()
+        args = [binary_path, "decode", "--jsonl", "-"]
+
+    # Run the subprocess
+    try:
+        process = subprocess.Popen(
+            args,
+            stdin=subprocess.PIPE if stdin_data is not None else None,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=False,  # We'll decode lines ourselves
+        )
+    except FileNotFoundError as e:
+        raise RuntimeError(f"Failed to execute {binary_path}: {e}") from e
+
+    # Write stdin if needed
+    if stdin_data is not None:
+        process.stdin.write(stdin_data)
+        process.stdin.close()
+
+    # Stream output lines
+    device_table: dict[int, dict[str, Any]] = {}
+
+    for line in process.stdout:
+        line = line.decode("utf-8").strip()
+        if not line:
+            continue
+
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError as e:
+            raise RuntimeError(f"Invalid JSONL from foci-trace: {e}") from e
+
+        t = obj.get("t")
+
+        if t in ("schema", "header"):
+            # Skip metadata lines
+            continue
+
+        if t == "device":
+            # Store device table info
+            device_index = obj["device"]
+            device_table[device_index] = {
+                "usb_path": obj["usb_path"],
+                "product": obj["product"],
+                "serial": obj["serial"],
+            }
+            continue
+
+        if t == "frame":
+            # Reconstruct Frame from JSON
+            device_index = obj["device"]
+            host_recv_ns = obj["host_ns"]
+
+            # Build FrameHeader from flattened fields
+            header = FrameHeader(
+                protocol_version=obj["protocol_version"],
+                header_len=obj["header_len"],
+                frame_type=obj["frame_type"],
+                flags=obj["flags"],
+                payload_len=obj["payload_len"],
+                source_kind=obj["source_kind"],
+                source_index=obj["source_index"],
+                sequence=obj["sequence"],
+                timestamp_ticks=obj["timestamp_ticks"],
+                boot_id=obj["boot_id"],
+            )
+
+            # Build payload dict (all fields except header fields, device, host_ns, t, kind)
+            excluded_keys = {
+                "protocol_version",
+                "header_len",
+                "frame_type",
+                "flags",
+                "payload_len",
+                "source_kind",
+                "source_index",
+                "sequence",
+                "timestamp_ticks",
+                "boot_id",
+                "device",
+                "host_ns",
+                "t",
+                "kind",
+            }
+            payload = {k: v for k, v in obj.items() if k not in excluded_keys}
+
+            # Frame.raw_payload is not available from JSONL; set to empty bytes
+            frame = Frame(header=header, payload=payload, raw_payload=b"")
+
+            yield CaptureFrame(
+                device_index=device_index,
+                host_recv_ns=host_recv_ns,
+                frame=frame,
+                is_decode_error=False,
+            )
+            continue
+
+        if t in ("opaque", "decode_error"):
+            # Both map to decode_error accounting
+            device_index = obj["device"]
+            host_recv_ns = obj["host_ns"]
+            yield CaptureFrame(
+                device_index=device_index,
+                host_recv_ns=host_recv_ns,
+                frame=None,
+                is_decode_error=True,
+            )
+            continue
+
+        if t == "truncated":
+            # Truncation marker: stop yielding but don't error
+            break
+
+        # host_loss or other unknown record types: skip
+
+    # Wait for process to complete
+    process.stdout.close()
+    return_code = process.wait()
+
+    if return_code != 0:
+        stderr = process.stderr.read().decode("utf-8").strip()
+        # Check for empty capture
+        if "empty capture" in stderr:
+            raise RuntimeError("empty capture")
+        raise RuntimeError(f"foci-trace decode failed (exit {return_code}): {stderr}")
