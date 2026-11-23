@@ -3,3 +3,5 @@
 __pycache__/
 *.py[cod]
 target/
+build/
+*.egg-info/
