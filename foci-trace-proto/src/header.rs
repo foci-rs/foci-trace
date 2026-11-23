@@ -15,6 +15,36 @@ pub enum ProtocolError {
     UnsupportedHeaderLength(u8),
     #[error("truncated FTRC header")]
     TruncatedHeader,
+    #[error("payload length {0} exceeds maximum {1} for frame type {2}")]
+    PayloadLengthTooLarge(u16, usize, u8),
+}
+
+/// Frame type discriminators.
+pub const FRAME_TYPE_CRITICAL: u8 = 1;
+pub const FRAME_TYPE_CONTROL_DETAIL: u8 = 2;
+pub const FRAME_TYPE_STATUS: u8 = 3;
+pub const FRAME_TYPE_EVENT: u8 = 4;
+pub const FRAME_TYPE_METADATA: u8 = 5;
+pub const FRAME_TYPE_CURRENT_PATH: u8 = 6;
+pub const FRAME_TYPE_CONTROL_STATE: u8 = 10;
+
+/// Maximum payload length for a frame type.
+///
+/// Returns the maximum payload bytes a frame of the given type may declare. Unknown types use the
+/// generic firmware buffer capacity bound. These limits are conservative: they accept every
+/// payload length a real firmware frame can produce, while rejecting obviously corrupt headers
+/// that would block later frames.
+pub fn max_payload_len(frame_type: u8) -> usize {
+    match frame_type {
+        FRAME_TYPE_CRITICAL => 96,
+        FRAME_TYPE_CONTROL_DETAIL => 28,
+        FRAME_TYPE_STATUS => 48,
+        FRAME_TYPE_EVENT => 24,
+        FRAME_TYPE_METADATA => 192,
+        FRAME_TYPE_CURRENT_PATH => 16,
+        FRAME_TYPE_CONTROL_STATE => 88,
+        _ => 224,
+    }
 }
 
 /// Wire frame header.
@@ -45,8 +75,8 @@ pub struct FrameHeader {
 impl FrameHeader {
     /// Parse a frame header from raw bytes.
     ///
-    /// Returns an error if the data is too short, the magic is wrong, or the header length is
-    /// unsupported.
+    /// Returns an error if the data is too short, the magic is wrong, the header length is
+    /// unsupported, or the payload length exceeds the maximum for the frame type.
     pub fn parse(data: &[u8]) -> Result<Self, ProtocolError> {
         if data.len() < FRAME_HEADER_LEN {
             return Err(ProtocolError::TruncatedHeader);
@@ -59,12 +89,23 @@ impl FrameHeader {
             return Err(ProtocolError::UnsupportedHeaderLength(header_len));
         }
 
+        let frame_type = data[6];
+        let payload_len = u16::from_le_bytes(data[8..10].try_into().unwrap());
+        let max_len = max_payload_len(frame_type);
+        if usize::from(payload_len) > max_len {
+            return Err(ProtocolError::PayloadLengthTooLarge(
+                payload_len,
+                max_len,
+                frame_type,
+            ));
+        }
+
         Ok(Self {
             protocol_version: data[4],
             header_len,
-            frame_type: data[6],
+            frame_type,
             flags: data[7],
-            payload_len: u16::from_le_bytes(data[8..10].try_into().unwrap()),
+            payload_len,
             source_kind: data[10],
             source_index: data[11],
             sequence: u32::from_le_bytes(data[12..16].try_into().unwrap()),

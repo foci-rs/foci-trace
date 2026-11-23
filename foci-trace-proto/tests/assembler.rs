@@ -92,3 +92,22 @@ fn bad_header_after_magic_resyncs_one_byte() {
     assert_eq!(FrameHeader::parse(&frames[0]).unwrap().sequence, 7);
     assert!(assembler.take_discarded_bytes() > 0);
 }
+
+#[test]
+fn oversized_payload_len_is_not_waited_for() {
+    let mut packet = b"FTRC".to_vec();
+    packet.push(2);
+    packet.push(32);
+    packet.push(1);
+    packet.push(0);
+    packet.extend_from_slice(&65535u16.to_le_bytes());
+    packet.extend(&[0u8; 32 - 10]);
+    packet.extend_from_slice(&frame(8, b"next"));
+    let mut assembler = FrameAssembler::new();
+
+    let frames = assembler.push(&packet).unwrap();
+
+    assert_eq!(frames.len(), 1);
+    assert_eq!(FrameHeader::parse(&frames[0]).unwrap().sequence, 8);
+    assert!(assembler.take_discarded_bytes() > 0);
+}
