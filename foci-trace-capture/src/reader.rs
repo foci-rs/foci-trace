@@ -69,11 +69,29 @@ impl<R: Read> CaptureReader<R> {
     /// the header length is unexpected.
     pub fn new(mut source: R) -> Result<Self, CaptureError> {
         let mut header = [0u8; FILE_HEADER_LEN as usize];
-        match source.read(&mut header) {
-            Ok(0) => return Err(CaptureError::Empty),
-            Ok(n) if n < FILE_HEADER_LEN as usize => return Err(CaptureError::Empty),
-            Ok(_) => {}
-            Err(e) => return Err(CaptureError::Io(e)),
+        let mut total = 0;
+        loop {
+            match source.read(&mut header[total..]) {
+                Ok(0) => {
+                    // EOF
+                    if total == 0 {
+                        return Err(CaptureError::Empty);
+                    }
+                    // Got some bytes but not a full header; this is a short/bad header
+                    break;
+                }
+                Ok(n) => {
+                    total += n;
+                    if total == FILE_HEADER_LEN as usize {
+                        break;
+                    }
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {
+                    // Retry on interrupt
+                    continue;
+                }
+                Err(e) => return Err(CaptureError::Io(e)),
+            }
         }
 
         let magic = u32::from_le_bytes(header[0..4].try_into().unwrap());
@@ -247,13 +265,97 @@ impl<'a, R: Read> Iterator for RecordIterator<'a, R> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Cursor;
+    use std::io::{self, Cursor};
+
+    /// A `Read` impl that returns at most one byte per `read()` call.
+    struct OneByteReader<R> {
+        inner: R,
+    }
+
+    impl<R: Read> Read for OneByteReader<R> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if buf.is_empty() {
+                return Ok(0);
+            }
+            let mut single = [0u8; 1];
+            match self.inner.read(&mut single) {
+                Ok(0) => Ok(0),
+                Ok(_) => {
+                    buf[0] = single[0];
+                    Ok(1)
+                }
+                Err(e) => Err(e),
+            }
+        }
+    }
 
     #[test]
     fn test_empty_capture() {
         let data = Vec::new();
         let result = CaptureReader::new(Cursor::new(data));
         assert!(matches!(result, Err(CaptureError::Empty)));
+    }
+
+    #[test]
+    fn test_one_byte_at_a_time_empty() {
+        let data = Vec::new();
+        let reader = OneByteReader {
+            inner: Cursor::new(data),
+        };
+        let result = CaptureReader::new(reader);
+        assert!(matches!(result, Err(CaptureError::Empty)));
+    }
+
+    #[test]
+    fn test_one_byte_at_a_time_short_header() {
+        // 15 bytes, less than the required 32-byte header
+        let data = vec![0xAAu8; 15];
+        let reader = OneByteReader {
+            inner: Cursor::new(data),
+        };
+        let result = CaptureReader::new(reader);
+        // Should be a short header error (not Empty, because we got some bytes)
+        assert!(matches!(result, Err(CaptureError::BadMagic)));
+    }
+
+    #[test]
+    fn test_one_byte_at_a_time_valid_capture() {
+        // Build a valid file header + one firmware frame record
+        let mut data = vec![0u8; FILE_HEADER_LEN as usize];
+        data[0..4].copy_from_slice(&FILE_MAGIC.to_le_bytes());
+        data[4..6].copy_from_slice(&FILE_VERSION.to_le_bytes());
+        data[6..8].copy_from_slice(&FILE_HEADER_LEN.to_le_bytes());
+        data[8..16].copy_from_slice(&1000u64.to_le_bytes());
+        data[16..24].copy_from_slice(&2000u64.to_le_bytes());
+
+        // Add a firmware frame record
+        data.extend_from_slice(&RECORD_MAGIC.to_le_bytes());
+        data.push(RECORD_VERSION);
+        data.push(RECORD_TYPE_FIRMWARE_FRAME);
+        data.extend_from_slice(&RECORD_HEADER_LEN.to_le_bytes());
+        data.extend_from_slice(&0u16.to_le_bytes()); // device_index
+        data.extend_from_slice(&0u16.to_le_bytes()); // flags
+        data.extend_from_slice(&3000u64.to_le_bytes()); // host_recv_ns
+        data.extend_from_slice(&10u32.to_le_bytes()); // payload_len
+        data.extend_from_slice(&0u64.to_le_bytes()); // reserved
+        data.extend_from_slice(&[0xBB; 10]); // payload
+
+        let reader = OneByteReader {
+            inner: Cursor::new(data),
+        };
+        let mut capture = CaptureReader::new(reader).expect("parse header");
+        assert_eq!(capture.file_version(), FILE_VERSION);
+        assert_eq!(capture.start_unix_ns(), 1000);
+        assert_eq!(capture.start_mono_ns(), 2000);
+
+        let records: Vec<_> = capture.records().collect();
+        assert_eq!(records.len(), 1);
+        let record = records[0].as_ref().expect("valid record");
+        assert_eq!(record.record_type, RECORD_TYPE_FIRMWARE_FRAME);
+        assert_eq!(record.device_index, 0);
+        assert_eq!(record.host_recv_ns, 3000);
+        assert_eq!(record.payload.len(), 10);
+        assert_eq!(record.payload, vec![0xBB; 10]);
     }
 
     #[test]
