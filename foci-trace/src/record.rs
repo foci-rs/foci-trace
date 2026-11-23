@@ -1,6 +1,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufWriter, Read, Write};
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -54,13 +55,15 @@ pub enum ReaderStartup {
 }
 
 /// When a trace reader thread should stop reading.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct StopPolicy {
     /// Optional hard ceiling, independent of any stop signal.
     deadline: Option<Instant>,
     /// Grace period to keep reading past a stop signal, to drain frames
     /// still in flight over USB when the signal arrives.
     drain: Duration,
+    /// Set by the writer thread when it encounters an I/O error.
+    writer_failed: Arc<AtomicBool>,
 }
 
 #[derive(Debug, Default)]
@@ -177,10 +180,12 @@ pub fn run_record(args: RecordArgs) -> Result<(), RecordError> {
 
     let (tx, rx) = crossbeam_channel::bounded(4096);
     let (startup_tx, startup_rx) = crossbeam_channel::bounded(devices.len());
+    let writer_failed = Arc::new(AtomicBool::new(false));
     let stop_policy = StopPolicy {
         deadline: (args.duration_s > 0.0)
             .then(|| Instant::now() + Duration::from_secs_f64(args.duration_s)),
         drain: Duration::from_secs_f64(args.drain_s.max(0.0)),
+        writer_failed: Arc::clone(&writer_failed),
     };
     let reader_count = devices.len();
     let mut handles = Vec::new();
@@ -188,6 +193,7 @@ pub fn run_record(args: RecordArgs) -> Result<(), RecordError> {
         let tx = tx.clone();
         let startup_tx = startup_tx.clone();
         let clock = clock.clone();
+        let stop_policy = stop_policy.clone();
         let packet_size = args.packet_size.max(device.max_packet_size);
         handles.push(thread::spawn(move || {
             read_device_loop(
@@ -213,7 +219,7 @@ pub fn run_record(args: RecordArgs) -> Result<(), RecordError> {
     )?;
 
     let mut counters = HostCounters::default();
-    let writer_result = drain_writer(rx, &mut writer, &mut counters);
+    let writer_result = drain_writer(rx, &mut writer, &mut counters, Arc::clone(&writer_failed));
     for handle in handles {
         if let Ok(reader) = handle.join() {
             counters.channel_drops += reader.channel_drops;
@@ -376,7 +382,8 @@ fn read_device_loop(
         stop_policy.deadline,
         stop_policy.drain,
         Instant::now(),
-    ) {
+    ) && !stop_policy.writer_failed.load(Ordering::SeqCst)
+    {
         let read = match reader.read(&mut scratch) {
             Ok(read) => read,
             Err(err) if err.kind() == io::ErrorKind::TimedOut => continue,
@@ -422,9 +429,15 @@ pub fn drain_writer<W: Write>(
     rx: Receiver<CapturedFrame>,
     writer: &mut CaptureWriter<W>,
     counters: &mut HostCounters,
+    writer_failed: Arc<AtomicBool>,
 ) -> Result<(), RecordError> {
     for frame in rx {
-        writer.write_firmware_frame(frame.device_index, frame.host_recv_ns, &frame.frame)?;
+        if let Err(err) =
+            writer.write_firmware_frame(frame.device_index, frame.host_recv_ns, &frame.frame)
+        {
+            writer_failed.store(true, Ordering::SeqCst);
+            return Err(err.into());
+        }
         counters.frames_written += 1;
     }
 

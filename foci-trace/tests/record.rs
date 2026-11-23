@@ -1,4 +1,5 @@
 use std::fs;
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
@@ -111,7 +112,8 @@ fn drain_writer_preserves_frame_host_timestamps() {
     drop(tx);
 
     let mut counters = HostCounters::default();
-    drain_writer(rx, &mut writer, &mut counters).unwrap();
+    let writer_failed = Arc::new(AtomicBool::new(false));
+    drain_writer(rx, &mut writer, &mut counters, writer_failed).unwrap();
     writer.flush().unwrap();
 
     let bytes = output.into_inner();
@@ -119,4 +121,49 @@ fn drain_writer_preserves_frame_host_timestamps() {
     assert_eq!(&bytes[44..52], &100u64.to_le_bytes());
     let second = 32 + 32 + b"frame000".len();
     assert_eq!(&bytes[second + 12..second + 20], &110u64.to_le_bytes());
+}
+
+#[test]
+fn writer_failure_stops_readers_instead_of_counting_channel_drops() {
+    use std::io::{Error, ErrorKind};
+
+    struct FailingWriter {
+        writes: std::cell::Cell<usize>,
+    }
+    impl std::io::Write for FailingWriter {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            let count = self.writes.get();
+            self.writes.set(count + 1);
+            if count < 10 {
+                Ok(buf.len())
+            } else {
+                Err(Error::new(ErrorKind::Other, "writer failed"))
+            }
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let clock = CaptureClock::new().unwrap();
+    let mut output = FailingWriter {
+        writes: std::cell::Cell::new(0),
+    };
+    let mut writer = CaptureWriter::new(&mut output, &clock).unwrap();
+    let (tx, rx) = crossbeam_channel::bounded(1);
+    let writer_failed = Arc::new(AtomicBool::new(false));
+
+    tx.send(CapturedFrame {
+        device_index: 0,
+        host_recv_ns: 100,
+        frame: Bytes::from_static(b"frame"),
+    })
+    .unwrap();
+
+    let mut counters = HostCounters::default();
+    let writer_failed_clone = Arc::clone(&writer_failed);
+    let result = drain_writer(rx, &mut writer, &mut counters, writer_failed_clone);
+
+    assert!(result.is_err());
+    assert!(writer_failed.load(std::sync::atomic::Ordering::SeqCst));
 }
