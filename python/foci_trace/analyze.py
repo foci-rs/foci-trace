@@ -1964,7 +1964,11 @@ def analyze_capture(
     states: dict[int, _DeviceState] = {}
     decoded_frames: list[tuple[int, Frame]] = []
     commissioning = CommissioningCaptureBuilder()
+    truncated_tail_bytes = 0
     for capture_frame in iter_frames(source):
+        if capture_frame.is_truncated:
+            truncated_tail_bytes = capture_frame.truncated_tail_bytes
+            continue
         state = _state(states, capture_frame.device_index)
         if capture_frame.is_device_table:
             state.report.usb_path = capture_frame.usb_path
@@ -2010,7 +2014,7 @@ def analyze_capture(
         corexy_plus=corexy_plus,
         corexy_minus=corexy_minus,
         tracking_lag=tracking_lag,
-        truncated_tail_bytes=0,  # Truncation detected but byte count not exposed
+        truncated_tail_bytes=truncated_tail_bytes,
     )
 
 

@@ -162,16 +162,21 @@ class CaptureFrame:
 
     When is_device_table is True, this represents a device table entry with usb_path,
     product, and serial populated; frame is None in this case.
+
+    When is_truncated is True, this represents a truncation marker with truncated_tail_bytes
+    populated; all other fields except truncated_tail_bytes should be ignored.
     """
 
     device_index: int
     host_recv_ns: int
-    frame: Frame | None  # None for decode_error, opaque, or device_table
+    frame: Frame | None  # None for decode_error, opaque, device_table, or truncated
     is_decode_error: bool  # True for both decode_error and opaque lines
     is_device_table: bool = False
+    is_truncated: bool = False
     usb_path: str = ""
     product: str = ""
     serial: str = ""
+    truncated_tail_bytes: int = 0
 
 
 # Event subsystem and event IDs (from vocabulary)
@@ -366,7 +371,16 @@ def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
             continue
 
         if t == "truncated":
-            # Truncation marker: stop yielding but don't error
+            # Yield truncation marker with byte count
+            tail_bytes = obj.get("tail_bytes", 0)
+            yield CaptureFrame(
+                device_index=0,  # Not associated with a specific device
+                host_recv_ns=0,
+                frame=None,
+                is_decode_error=False,
+                is_truncated=True,
+                truncated_tail_bytes=tail_bytes,
+            )
             break
 
         # host_loss or other unknown record types: skip

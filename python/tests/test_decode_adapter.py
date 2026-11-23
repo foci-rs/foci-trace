@@ -202,16 +202,19 @@ def test_iter_frames_truncated_tail() -> None:
     raw = bytearray(output.getvalue())
     raw = raw[:-80]  # Remove part of the second frame
 
-    # Should yield device table + first frame, not the truncated one
+    # Should yield device table + first frame + truncation marker
     capture_frames = list(iter_frames(io.BytesIO(raw)))
 
-    assert len(capture_frames) == 2  # device table + frame
+    assert len(capture_frames) == 3  # device table + frame + truncation marker
     dev = capture_frames[0]
     assert dev.is_device_table
     cf = capture_frames[1]
     assert cf.device_index == 0
     assert cf.frame.header.sequence == 1
     assert not cf.is_decode_error
+    trunc = capture_frames[2]
+    assert trunc.is_truncated
+    assert trunc.truncated_tail_bytes > 0  # Truncated bytes from incomplete second frame
 
 
 def test_iter_frames_multiple_devices() -> None:
