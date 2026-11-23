@@ -1,0 +1,44 @@
+{
+  "header": {
+    "protocol_version": 25,
+    "header_len": 32,
+    "frame_type": 5,
+    "flags": 0,
+    "payload_len": 70,
+    "source_kind": 0,
+    "source_index": 0,
+    "sequence": 1,
+    "timestamp_ticks": 1000,
+    "boot_id": 42
+  },
+  "payload": {
+    "metadata_schema_version": 1,
+    "feature_revision": 0,
+    "source_count": 2,
+    "skipped_sample_counter_count": 0,
+    "clock_freq": 168000000,
+    "critical_hz": 1000,
+    "trace_mode": "critical",
+    "control_detail_hz": 100,
+    "status_hz": 10,
+    "pre_configuration_elapsed_ms": 0,
+    "pre_configuration_skipped_critical": 0,
+    "pre_configuration_skipped_control_detail": 0,
+    "pre_configuration_skipped_status": 0,
+    "firmware_id": "v2.5",
+    "product": "FOCI Test",
+    "serial": "abc123",
+    "sources": [
+      {
+        "source_kind": 1,
+        "source_index": 0,
+        "label": "ch0"
+      },
+      {
+        "source_kind": 1,
+        "source_index": 1,
+        "label": "ch1"
+      }
+    ]
+  }
+}

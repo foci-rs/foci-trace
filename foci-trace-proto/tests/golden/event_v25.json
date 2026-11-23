@@ -1,0 +1,28 @@
+{
+  "header": {
+    "protocol_version": 25,
+    "header_len": 32,
+    "frame_type": 4,
+    "flags": 0,
+    "payload_len": 24,
+    "source_kind": 0,
+    "source_index": 0,
+    "sequence": 1,
+    "timestamp_ticks": 1000,
+    "boot_id": 42
+  },
+  "payload": {
+    "level": 1,
+    "level_name": "info",
+    "subsystem_id": 0,
+    "subsystem_name": "unknown_0",
+    "event_id": 1,
+    "arg_count": 3,
+    "args": [
+      0,
+      1,
+      2
+    ],
+    "event_name": "unknown_1"
+  }
+}

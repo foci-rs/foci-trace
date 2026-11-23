@@ -1,0 +1,29 @@
+{
+  "header": {
+    "protocol_version": 25,
+    "header_len": 32,
+    "frame_type": 3,
+    "flags": 0,
+    "payload_len": 48,
+    "source_kind": 0,
+    "source_index": 0,
+    "sequence": 1,
+    "timestamp_ticks": 1000,
+    "boot_id": 42
+  },
+  "payload": {
+    "status_flags": 15,
+    "status_interrupt_count": 12345,
+    "clipping_flags": 3,
+    "spi_error_count": 10,
+    "watchdog_or_step_overrun_count": 2,
+    "klipper_rx_queue_depth": 5,
+    "usb_trace_queue_high_water": 20,
+    "dropped_motion_sample_count": 1,
+    "dropped_event_log_count": 0,
+    "endpoint_not_ready_count": 3,
+    "suppressed_status_change_count": 0,
+    "trace_deadline_pressure_count": 7,
+    "max_spi_sample_cycles": 1500
+  }
+}
