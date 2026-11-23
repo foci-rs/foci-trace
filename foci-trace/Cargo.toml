@@ -16,7 +16,7 @@ bytes = "1"
 clap = { version = "4", features = ["derive"] }
 crossbeam-channel = "0.5"
 foci-trace-capture = { path = "../foci-trace-capture" }
-foci-trace-proto = { path = "../foci-trace-proto" }
+foci-trace-proto = { path = "../foci-trace-proto", features = ["serde"] }
 foci-trace-usb = { path = "../foci-trace-usb" }
 hex = "0.4"
 libc = "0.2"

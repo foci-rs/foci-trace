@@ -15,6 +15,7 @@ pub const PROTOCOL_VERSION_STATUS_DEADLINE_PRESSURE: u8 = 22;
 /// Status frames report diagnostic counters and queue depths for firmware health monitoring.
 /// Protocol version 22 and later include additional deadline pressure and SPI cycle tracking.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Status {
     pub status_flags: u32,
     pub status_interrupt_count: u32,

@@ -13,6 +13,7 @@ use crate::header::FrameHeader;
 /// and up to four signed integer arguments. The firmware vocabulary defines symbolic names for
 /// subsystems and event IDs, but the decoder returns raw numeric values.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Event {
     pub level: u8,
     pub subsystem_id: u8,

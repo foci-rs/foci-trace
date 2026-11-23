@@ -14,6 +14,7 @@ use crate::header::FrameHeader;
 /// variable-length strings (firmware_id, product, serial) and a list of source descriptors, each
 /// with a kind, index, and label string.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Metadata {
     pub payload_schema: u8,
     pub feature_revision: u8,
@@ -38,6 +39,7 @@ pub struct Metadata {
 /// Each source has a kind (board, channel, USB), an index within that kind, and a human-readable
 /// label string.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct MetadataSource {
     pub source_kind: u8,
     pub source_index: u8,

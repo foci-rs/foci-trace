@@ -16,6 +16,7 @@ pub const CONTROL_STATE_PAYLOAD_LEN: usize = 88;
 /// filter frequencies, feedforward settings, encoder configuration, and current/voltage limits.
 /// These parameters define the control behavior for the motion window that follows.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct ControlState {
     pub change_sequence: u32,
     pub applied_tick: u64,

@@ -13,6 +13,7 @@ pub const PROTOCOL_VERSION_CRITICAL_FEEDFORWARD_CLAMP_FLAG: u8 = 20;
 /// Critical frames capture the step-timer, motion-control, and FOC state at the moment a motion
 /// sample is captured. They are the highest-frequency trace record and dominate captured data.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Critical {
     pub step_position: i32,
     pub tmc_position_actual: i32,
@@ -190,6 +191,7 @@ impl Critical {
 /// CurrentPath frames capture intermediate current-measurement values at a motion sample. They
 /// were separated from Critical frames to reduce per-sample overhead in protocol version 5+.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct CurrentPath {
     pub sample_flags: u8,
     pub interim_foc_iq_id: u32,
@@ -225,6 +227,7 @@ impl CurrentPath {
 /// ControlDetail frames capture intermediate PID controller values at a motion sample. They are
 /// emitted at a lower rate than Critical frames to reduce trace overhead.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct ControlDetail {
     pub interim_pidout_target_torque: u32,
     pub interim_pidout_target_flux: u32,
