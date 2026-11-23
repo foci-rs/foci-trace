@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use clap::{Args, Parser, Subcommand};
 
 #[derive(Debug, Parser)]
-#[command(name = "foci-trace-capture")]
+#[command(name = "foci-trace")]
 #[command(about = "Capture FOCI USB trace streams")]
 pub struct Cli {
     #[command(subcommand)]

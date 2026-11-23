@@ -126,7 +126,7 @@ fn list_accepts_serial_filters() {
 
 #[test]
 fn binary_help_exits_successfully() {
-    assert_cmd::Command::cargo_bin("foci-trace-capture")
+    assert_cmd::Command::cargo_bin("foci-trace")
         .unwrap()
         .arg("--help")
         .assert()

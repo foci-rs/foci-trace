@@ -8,6 +8,10 @@ repository.workspace = true
 description = "Host-side FOCI USB trace capture and analysis tooling"
 
 [[bin]]
+name = "foci-trace"
+path = "src/main.rs"
+
+[[bin]]
 name = "foci-trace-capture"
 path = "src/main.rs"
 
