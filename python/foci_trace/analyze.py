@@ -8,6 +8,7 @@ import io
 import itertools
 import json
 import math
+import os
 import struct
 import sys
 from dataclasses import asdict, dataclass, field
@@ -1943,7 +1944,7 @@ def _contour_segment_reports(
 
 
 def analyze_capture(
-    source: BinaryIO | io.BytesIO,
+    source: str | os.PathLike | BinaryIO | io.BytesIO,
     steady_after_s: float = 10.0,
     motion_gap_s: float = DEFAULT_MOTION_GAP_S,
     motion_min_steps: int = DEFAULT_MOTION_MIN_STEPS,
@@ -1952,7 +1953,7 @@ def analyze_capture(
     contour_pair_tolerance_ms: float = 5.0,
     mm_per_rev: float | None = None,
 ) -> CaptureAnalysis:
-    """Analyze one FTRF capture stream."""
+    """Analyze one FTRF capture stream or file path."""
     from dataclasses import dataclass
 
     # Temporary adapter for _observe_firmware_frame which expects a CaptureRecord

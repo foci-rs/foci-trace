@@ -180,24 +180,49 @@ class CaptureFrame:
 
 
 # Event subsystem and event IDs (from vocabulary)
-_SUBSYSTEM_STEP_TIMER = 2
-_EVENT_PHASE_BOUNDARY = 12
+from ._vocabulary_generated import (
+    COMMISSIONING_EVENT_NAMES,
+    LEVEL_NAMES,
+    SUBSYSTEM_COMMISSIONING,
+    SUBSYSTEM_NAMES,
+    SUBSYSTEM_STEP_TIMER,
+    EVENT_PHASE_BOUNDARY,
+)
 
 _PHASE_CLASS_NAMES = {0: "accel", 1: "cruise", 2: "decel"}
+_ENGINE_KIND_NAMES = {1: "commission", 2: "calibrate", 3: "selftest"}
 
 
 def _enrich_event_payload(payload: dict[str, Any]) -> None:
     """Add synthetic fields to event payloads to match Python decoder behavior.
 
-    The Python decoder added helper fields like event_name and phase_boundary_channel
-    based on subsystem_id and event_id. The Rust decoder emits only the raw fields,
-    so we add the synthetic fields here for backward compatibility with analyzer code.
+    The Python decoder added helper fields like event_name, level_name, subsystem_name,
+    and phase_boundary_channel based on raw event fields. The Rust decoder emits only
+    the raw protocol fields, so we add the synthetic presentation-layer fields here
+    for backward compatibility with analyzer code.
     """
+    level = payload.get("level")
     subsystem_id = payload.get("subsystem_id")
     event_id = payload.get("event_id")
     args = payload.get("args", [])
 
-    if subsystem_id == _SUBSYSTEM_STEP_TIMER and event_id == _EVENT_PHASE_BOUNDARY:
+    # Add level_name and subsystem_name for all events
+    payload["level_name"] = LEVEL_NAMES.get(level, f"unknown_{level}")
+    payload["subsystem_name"] = SUBSYSTEM_NAMES.get(subsystem_id, f"unknown_{subsystem_id}")
+
+    # Add commissioning-specific synthetic fields
+    if subsystem_id == SUBSYSTEM_COMMISSIONING:
+        payload["event_name"] = COMMISSIONING_EVENT_NAMES.get(
+            event_id, f"commission_unknown_{event_id}"
+        )
+        if len(args) >= 2:
+            engine_kind = args[1]
+            payload["engine_kind_name"] = _ENGINE_KIND_NAMES.get(
+                engine_kind, f"unknown_{engine_kind}"
+            )
+
+    # Add step-timer phase boundary synthetic fields
+    elif subsystem_id == SUBSYSTEM_STEP_TIMER and event_id == EVENT_PHASE_BOUNDARY:
         payload["event_name"] = "phase_boundary"
         if len(args) >= 3:
             payload["phase_boundary_channel"] = args[0]
