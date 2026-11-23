@@ -4,12 +4,13 @@ use std::io::{self, Read};
 
 use crate::writer::{
     FILE_HEADER_LEN, FILE_MAGIC, FILE_VERSION, RECORD_HEADER_LEN, RECORD_MAGIC,
-    RECORD_TYPE_DEVICE_TABLE, RECORD_TYPE_FIRMWARE_FRAME, RECORD_VERSION,
+    RECORD_TYPE_DEVICE_TABLE, RECORD_TYPE_FIRMWARE_FRAME, RECORD_TYPE_HOST_LOSS, RECORD_VERSION,
 };
 
 pub use crate::writer::{
     RECORD_TYPE_DEVICE_TABLE as RECORD_TYPE_DEVICE_TABLE_CONST,
     RECORD_TYPE_FIRMWARE_FRAME as RECORD_TYPE_FIRMWARE_FRAME_CONST,
+    RECORD_TYPE_HOST_LOSS as RECORD_TYPE_HOST_LOSS_CONST,
 };
 
 /// Errors that can occur while reading a capture file.
@@ -226,7 +227,9 @@ impl<'a, R: Read> Iterator for RecordIterator<'a, R> {
             }
 
             // Skip unknown record types
-            if record_type != RECORD_TYPE_DEVICE_TABLE && record_type != RECORD_TYPE_FIRMWARE_FRAME
+            if record_type != RECORD_TYPE_DEVICE_TABLE
+                && record_type != RECORD_TYPE_FIRMWARE_FRAME
+                && record_type != RECORD_TYPE_HOST_LOSS
             {
                 continue;
             }

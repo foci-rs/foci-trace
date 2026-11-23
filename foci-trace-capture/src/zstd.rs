@@ -6,8 +6,8 @@ use structured_zstd::encoding::{CompressionLevel, StreamingEncoder};
 
 use crate::clock::CaptureClock;
 use crate::writer::{
-    FILE_HEADER_LEN, FILE_MAGIC, FILE_VERSION, RECORD_HEADER_LEN, RECORD_MAGIC,
-    RECORD_TYPE_DEVICE_TABLE, RECORD_TYPE_FIRMWARE_FRAME, RECORD_VERSION,
+    FILE_HEADER_LEN, FILE_MAGIC, FILE_VERSION, HostLoss, RECORD_HEADER_LEN, RECORD_MAGIC,
+    RECORD_TYPE_DEVICE_TABLE, RECORD_TYPE_FIRMWARE_FRAME, RECORD_TYPE_HOST_LOSS, RECORD_VERSION,
 };
 
 /// Writer for zstd-compressed FOCI trace capture files.
@@ -94,6 +94,29 @@ impl<W: Write> ZstdWriter<W> {
             host_recv_ns,
             frame,
         )
+    }
+
+    /// Writes a host loss record.
+    ///
+    /// Records host-side loss counters for a device over an interval.
+    /// The header's `host_recv_ns` is the end of the interval.
+    ///
+    /// # Errors
+    ///
+    /// Returns an I/O error if writing the record fails.
+    pub fn write_host_loss(
+        &mut self,
+        device_index: u16,
+        interval_start_host_ns: u64,
+        host_recv_ns: u64,
+        counts: HostLoss,
+    ) -> io::Result<()> {
+        let mut payload = [0u8; 32];
+        payload[0..8].copy_from_slice(&interval_start_host_ns.to_le_bytes());
+        payload[8..16].copy_from_slice(&counts.channel_drops.to_le_bytes());
+        payload[16..24].copy_from_slice(&counts.resync_bytes.to_le_bytes());
+        payload[24..32].copy_from_slice(&counts.usb_errors.to_le_bytes());
+        self.write_record(RECORD_TYPE_HOST_LOSS, device_index, host_recv_ns, &payload)
     }
 
     fn write_record(

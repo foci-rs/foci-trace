@@ -4,6 +4,19 @@ use std::io::{self, Write};
 
 use crate::clock::CaptureClock;
 
+/// Host-side loss counters for a device.
+///
+/// Counts since the previous type-3 record for that device (or since start).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct HostLoss {
+    /// Number of frames dropped due to channel overflow.
+    pub channel_drops: u64,
+    /// Bytes discarded during parser resynchronization.
+    pub resync_bytes: u64,
+    /// USB read errors encountered.
+    pub usb_errors: u64,
+}
+
 /// File magic number ("FTRF" in ASCII).
 pub const FILE_MAGIC: u32 = 0x4652_5446;
 
@@ -27,6 +40,9 @@ pub const RECORD_TYPE_DEVICE_TABLE: u8 = 1;
 
 /// Record type: firmware diagnostic frame.
 pub const RECORD_TYPE_FIRMWARE_FRAME: u8 = 2;
+
+/// Record type: host loss counters.
+pub const RECORD_TYPE_HOST_LOSS: u8 = 3;
 
 /// Writer for FOCI trace capture files.
 ///
@@ -96,6 +112,25 @@ impl<W: Write> CaptureWriter<W> {
             host_recv_ns,
             frame,
         )
+    }
+
+    /// Writes a host loss record.
+    ///
+    /// Records host-side loss counters for a device over an interval.
+    /// The header's `host_recv_ns` is the end of the interval.
+    pub fn write_host_loss(
+        &mut self,
+        device_index: u16,
+        interval_start_host_ns: u64,
+        host_recv_ns: u64,
+        counts: HostLoss,
+    ) -> io::Result<()> {
+        let mut payload = [0u8; 32];
+        payload[0..8].copy_from_slice(&interval_start_host_ns.to_le_bytes());
+        payload[8..16].copy_from_slice(&counts.channel_drops.to_le_bytes());
+        payload[16..24].copy_from_slice(&counts.resync_bytes.to_le_bytes());
+        payload[24..32].copy_from_slice(&counts.usb_errors.to_le_bytes());
+        self.write_record(RECORD_TYPE_HOST_LOSS, device_index, host_recv_ns, &payload)
     }
 
     fn write_record(
