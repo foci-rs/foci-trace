@@ -5,7 +5,11 @@
 //! embedded contexts.
 
 mod assembler;
+mod critical;
+mod frame;
 mod header;
 
 pub use assembler::FrameAssembler;
+pub use critical::{ControlDetail, Critical, CurrentPath};
+pub use frame::{DecodeError, Frame, FrameBody, OpaqueReason, decode_frame};
 pub use header::{FRAME_HEADER_LEN, FRAME_MAGIC, FrameHeader, ProtocolError};
