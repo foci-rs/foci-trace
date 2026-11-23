@@ -6,8 +6,8 @@ use structured_zstd::encoding::{CompressionLevel, StreamingEncoder};
 
 use crate::clock::CaptureClock;
 use crate::writer::{
-    FILE_HEADER_LEN, FILE_MAGIC, FILE_VERSION, RECORD_HEADER_LEN, RECORD_MAGIC, RECORD_VERSION,
-    RECORD_TYPE_DEVICE_TABLE, RECORD_TYPE_FIRMWARE_FRAME,
+    FILE_HEADER_LEN, FILE_MAGIC, FILE_VERSION, RECORD_HEADER_LEN, RECORD_MAGIC,
+    RECORD_TYPE_DEVICE_TABLE, RECORD_TYPE_FIRMWARE_FRAME, RECORD_VERSION,
 };
 
 /// Writer for zstd-compressed FOCI trace capture files.
@@ -28,7 +28,7 @@ impl<W: Write> ZstdWriter<W> {
     /// Returns an I/O error if writing the file header fails.
     pub fn new(output: W, clock: &CaptureClock) -> io::Result<Self> {
         let mut encoder = StreamingEncoder::new(output, CompressionLevel::Fastest);
-        
+
         // Write file header
         encoder.write_all(&FILE_MAGIC.to_le_bytes())?;
         encoder.write_all(&FILE_VERSION.to_le_bytes())?;
@@ -36,7 +36,7 @@ impl<W: Write> ZstdWriter<W> {
         encoder.write_all(&clock.start_unix_ns().to_le_bytes())?;
         encoder.write_all(&clock.start_mono_ns().to_le_bytes())?;
         encoder.write_all(&0u64.to_le_bytes())?;
-        
+
         Ok(Self { encoder })
     }
 
@@ -150,22 +150,24 @@ mod tests {
         let mut buf = Vec::new();
         {
             let mut writer = ZstdWriter::new(&mut buf, &clock).unwrap();
-            
+
             writer
                 .write_device_table(0, 10, "1-1.2", "FOCI Ouroboros", "SER1", b"FTRCmeta")
                 .unwrap();
             writer.write_firmware_frame(0, 100, b"FTRCfirst").unwrap();
-            writer.write_firmware_frame(1, 101, b"FTRCsecond-frame").unwrap();
+            writer
+                .write_firmware_frame(1, 101, b"FTRCsecond-frame")
+                .unwrap();
             writer.write_firmware_frame(0, 102, b"").unwrap();
-            
+
             let _ = writer.finish().unwrap();
         }
-        
+
         // Write to temp file and read back
         let temp_file = NamedTempFile::new().unwrap();
         let path = temp_file.path();
         std::fs::write(path, &buf).unwrap();
-        
+
         let capture = read_capture(path).unwrap();
         assert_eq!(capture.records.len(), 4);
         assert_eq!(capture.records[0].host_recv_ns, 10);

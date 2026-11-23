@@ -10,7 +10,7 @@ pub mod zstd;
 
 // Re-export key items for convenience.
 pub use clock::{CaptureClock, ClockError};
-pub use file::{open_capture, parse_capture, read_capture, Capture, CaptureRecord};
+pub use file::{Capture, CaptureRecord, open_capture, parse_capture, read_capture};
 pub use reader::{CaptureError, CaptureReader};
 pub use writer::{
     CaptureWriter, FILE_HEADER_LEN, FILE_MAGIC, FILE_VERSION, RECORD_HEADER_LEN, RECORD_MAGIC,

@@ -74,10 +74,9 @@ impl Capture {
 /// Returns [`io::ErrorKind::Unsupported`] when the input is zstd-compressed but the
 /// `zstd` feature was not enabled at compile time.
 pub fn open_capture<R: Read + 'static>(mut input: R) -> io::Result<Box<dyn Read>> {
+    // Try to read 4 bytes for magic detection
     let mut magic = [0u8; 4];
     let mut bytes_read = 0;
-
-    // Read up to 4 bytes for magic detection
     while bytes_read < 4 {
         match input.read(&mut magic[bytes_read..]) {
             Ok(0) => break, // EOF before 4 bytes
@@ -87,16 +86,54 @@ pub fn open_capture<R: Read + 'static>(mut input: R) -> io::Result<Box<dyn Read>
         }
     }
 
-    // Chain the peeked bytes back onto the input
-    let magic_vec = magic[..bytes_read].to_vec();
-    let chained = Cursor::new(magic_vec).chain(input);
+    // Create a reader that replays the peeked bytes then continues with the input
+    struct PeekableReader<R> {
+        peeked: Vec<u8>,
+        peek_index: usize,
+        inner: R,
+    }
+
+    impl<R: Read> Read for PeekableReader<R> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let mut total = 0;
+
+            // First, copy from peeked buffer if available
+            if self.peek_index < self.peeked.len() {
+                let available = self.peeked.len() - self.peek_index;
+                let to_copy = available.min(buf.len());
+                buf[..to_copy]
+                    .copy_from_slice(&self.peeked[self.peek_index..self.peek_index + to_copy]);
+                self.peek_index += to_copy;
+                total = to_copy;
+            }
+
+            // Then, try to fill the rest from inner reader
+            if total < buf.len() {
+                match self.inner.read(&mut buf[total..]) {
+                    Ok(0) if total == 0 => Ok(0),
+                    Ok(n) => Ok(total + n),
+                    Err(e) if total > 0 && e.kind() == io::ErrorKind::Interrupted => Ok(total),
+                    Err(_e) if total > 0 => Ok(total),
+                    Err(e) => Err(e),
+                }
+            } else {
+                Ok(total)
+            }
+        }
+    }
+
+    let peekable = PeekableReader {
+        peeked: magic[..bytes_read].to_vec(),
+        peek_index: 0,
+        inner: input,
+    };
 
     // Check for zstd magic
     if bytes_read == 4 && magic == ZSTD_MAGIC {
         #[cfg(feature = "zstd")]
         {
             use structured_zstd::decoding::StreamingDecoder;
-            Ok(Box::new(StreamingDecoder::new(chained)))
+            Ok(Box::new(StreamingDecoder::new(peekable)))
         }
         #[cfg(not(feature = "zstd"))]
         {
@@ -107,7 +144,7 @@ pub fn open_capture<R: Read + 'static>(mut input: R) -> io::Result<Box<dyn Read>
         }
     } else {
         // Plain capture or not enough bytes for magic detection
-        Ok(Box::new(chained))
+        Ok(Box::new(peekable))
     }
 }
 
@@ -221,7 +258,7 @@ mod tests {
     #[cfg(feature = "zstd")]
     #[test]
     fn zstd_capture_round_trips() {
-        use structured_zstd::encoding::{compress_slice_to_vec, CompressionLevel};
+        use structured_zstd::encoding::{CompressionLevel, compress_slice_to_vec};
 
         let temp_file = NamedTempFile::new().unwrap();
         let path = temp_file.path();
@@ -279,21 +316,27 @@ mod tests {
         let bytes = synthetic_capture();
         let reader = open_capture(Cursor::new(bytes.clone())).unwrap();
         let mut result = Vec::new();
-        reader.take(bytes.len() as u64 + 10).read_to_end(&mut result).unwrap();
+        reader
+            .take(bytes.len() as u64 + 10)
+            .read_to_end(&mut result)
+            .unwrap();
         assert_eq!(result, bytes);
     }
 
     #[cfg(feature = "zstd")]
     #[test]
     fn open_capture_decompresses_zstd() {
-        use structured_zstd::encoding::{compress_slice_to_vec, CompressionLevel};
+        use structured_zstd::encoding::{CompressionLevel, compress_slice_to_vec};
 
         let plain = synthetic_capture();
         let compressed = compress_slice_to_vec(&plain, CompressionLevel::from_level(3));
 
         let reader = open_capture(Cursor::new(compressed)).unwrap();
         let mut result = Vec::new();
-        reader.take(plain.len() as u64 + 10).read_to_end(&mut result).unwrap();
+        reader
+            .take(plain.len() as u64 + 10)
+            .read_to_end(&mut result)
+            .unwrap();
         assert_eq!(result, plain);
     }
 }

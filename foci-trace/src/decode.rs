@@ -3,7 +3,7 @@
 use std::io::{Read, Write};
 
 use foci_trace_capture::{
-    CaptureError, CaptureReader, RECORD_TYPE_DEVICE_TABLE, RECORD_TYPE_FIRMWARE_FRAME,
+    CaptureError, CaptureReader, RECORD_TYPE_DEVICE_TABLE, RECORD_TYPE_FIRMWARE_FRAME, open_capture,
 };
 use foci_trace_proto::{Frame, FrameBody, OpaqueReason, decode_frame};
 use serde_json::json;
@@ -27,12 +27,13 @@ pub enum DecodeError {
 }
 
 /// Run the decode command, writing JSONL to the given output.
-pub fn run_decode<R: Read, W: Write>(
+pub fn run_decode<R: Read + 'static, W: Write>(
     _args: DecodeArgs,
     input: R,
     mut output: W,
 ) -> Result<(), DecodeError> {
-    let mut reader = CaptureReader::new(input).map_err(|e| match e {
+    let opened = open_capture(input)?;
+    let mut reader = CaptureReader::new(opened).map_err(|e| match e {
         CaptureError::Empty => DecodeError::Empty,
         other => DecodeError::Capture(other),
     })?;

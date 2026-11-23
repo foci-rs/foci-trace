@@ -398,6 +398,100 @@ fn test_decode_invalid_utf8() {
     assert!(device.contains(r#""usb_path":"#));
 }
 
+#[test]
+fn test_decode_zstd_compressed() {
+    use foci_trace_capture::ZstdWriter;
+
+    // Create a plain capture with a device and a frame
+    let clock = CaptureClock::new().expect("create clock");
+    let mut plain_buf = Vec::new();
+    {
+        let mut writer = CaptureWriter::new(&mut plain_buf, &clock).expect("write plain");
+        let host_ns = clock.host_recv_ns().expect("get host_ns");
+        writer
+            .write_device_table(0, host_ns, "/dev/usb", "TestDevice", "SN123", &[0x01, 0x02])
+            .expect("write device");
+        let frame = build_valid_critical_frame();
+        writer
+            .write_firmware_frame(0, host_ns + 1000, &frame)
+            .expect("write frame");
+    }
+
+    // Decode the plain capture
+    let mut plain_output = Vec::new();
+    let result = foci_trace::decode::run_decode(
+        foci_trace::args::DecodeArgs {
+            input: None,
+            jsonl: true,
+        },
+        Cursor::new(plain_buf.clone()),
+        &mut plain_output,
+    );
+    assert!(result.is_ok());
+    let plain_output_str = String::from_utf8(plain_output).expect("valid UTF-8");
+    let plain_lines: Vec<&str> = plain_output_str.trim().lines().collect();
+
+    // Create a zstd-compressed capture with the same content
+    let mut zstd_buf = Vec::new();
+    {
+        let mut writer = ZstdWriter::new(&mut zstd_buf, &clock).expect("create zstd writer");
+        let host_ns = clock.host_recv_ns().expect("get host_ns");
+        writer
+            .write_device_table(0, host_ns, "/dev/usb", "TestDevice", "SN123", &[0x01, 0x02])
+            .expect("write device");
+        let frame = build_valid_critical_frame();
+        writer
+            .write_firmware_frame(0, host_ns + 1000, &frame)
+            .expect("write frame");
+        let _ = writer.finish().expect("finish zstd");
+    }
+
+    // Decode the zstd-compressed capture
+    let mut zstd_output = Vec::new();
+    let result = foci_trace::decode::run_decode(
+        foci_trace::args::DecodeArgs {
+            input: None,
+            jsonl: true,
+        },
+        Cursor::new(zstd_buf),
+        &mut zstd_output,
+    );
+    assert!(result.is_ok());
+    let zstd_output_str = String::from_utf8(zstd_output).expect("valid UTF-8");
+    let zstd_lines: Vec<&str> = zstd_output_str.trim().lines().collect();
+
+    // Compare line counts
+    assert_eq!(
+        plain_lines.len(),
+        zstd_lines.len(),
+        "plain and zstd should have same number of lines"
+    );
+
+    // Both should have schema, header, device, and frame lines
+    assert!(plain_lines.len() >= 4);
+    assert!(zstd_lines.len() >= 4);
+
+    // Compare schema lines
+    assert_eq!(plain_lines[0], zstd_lines[0], "schema lines should match");
+
+    // Compare structure of other lines (not exact timestamps)
+    for (i, (plain, zstd)) in plain_lines
+        .iter()
+        .skip(1)
+        .zip(zstd_lines.iter().skip(1))
+        .enumerate()
+    {
+        let plain_json: serde_json::Value = serde_json::from_str(plain).expect("parse plain");
+        let zstd_json: serde_json::Value = serde_json::from_str(zstd).expect("parse zstd");
+        assert_eq!(
+            plain_json["t"],
+            zstd_json["t"],
+            "line {} type should match",
+            i + 1
+        );
+    }
+}
+
 /// Test helper to decode a golden vector and compare with its JSON oracle.
 fn test_golden_frame_kind(golden_bin_name: &str, golden_json_name: &str, expected_kind: &str) {
     // Load the golden binary frame
