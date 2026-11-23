@@ -237,9 +237,33 @@ def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
     except FileNotFoundError as e:
         raise RuntimeError(f"Failed to execute {binary_path}: {e}") from e
 
+    import threading
+
+    # Feed stdin from a thread to avoid deadlock on large captures
     if stdin_data is not None:
-        process.stdin.write(stdin_data)
-        process.stdin.close()
+
+        def write_stdin():
+            try:
+                # Write in chunks to avoid blocking
+                chunk_size = 65536
+                for i in range(0, len(stdin_data), chunk_size):
+                    process.stdin.write(stdin_data[i : i + chunk_size])
+                process.stdin.close()
+            except BrokenPipeError:
+                # Subprocess closed stdin early (e.g., due to an error)
+                pass
+
+        stdin_thread = threading.Thread(target=write_stdin, daemon=True)
+        stdin_thread.start()
+
+    # Drain stderr in a thread to avoid blocking the subprocess if stderr fills up
+    stderr_data = []
+
+    def drain_stderr():
+        stderr_data.append(process.stderr.read())
+
+    stderr_thread = threading.Thread(target=drain_stderr, daemon=True)
+    stderr_thread.start()
 
     for line in process.stdout:
         line = line.decode("utf-8").strip()
@@ -351,8 +375,15 @@ def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
     process.stdout.close()
     return_code = process.wait()
 
+    # Wait for stderr thread to finish
+    stderr_thread.join()
+    stderr = stderr_data[0].decode("utf-8").strip() if stderr_data else ""
+
     if return_code != 0:
-        stderr = process.stderr.read().decode("utf-8").strip()
         if "empty capture" in stderr:
             raise RuntimeError("empty capture")
         raise RuntimeError(f"foci-trace decode failed (exit {return_code}): {stderr}")
+
+    # Clean up stdin thread if it's still running (shouldn't happen, but be safe)
+    if stdin_data is not None:
+        stdin_thread.join(timeout=1.0)
