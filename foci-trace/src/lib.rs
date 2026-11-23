@@ -1,4 +1,5 @@
 pub mod args;
+pub mod decode;
 pub mod record;
 
 // Re-export foci-trace-proto as the protocol module for compatibility.

@@ -1,0 +1,397 @@
+//! Tests for `foci-trace decode --jsonl` command.
+
+use std::io::Cursor;
+
+use foci_trace_capture::{CaptureClock, CaptureWriter};
+
+/// Create a minimal capture with only the file header.
+fn fixture_header_only() -> Vec<u8> {
+    let mut buf = Vec::new();
+    let clock = CaptureClock::new().expect("create clock");
+    CaptureWriter::new(&mut buf, &clock).expect("write header");
+    buf
+}
+
+/// Create an empty capture (zero bytes).
+fn fixture_empty() -> Vec<u8> {
+    Vec::new()
+}
+
+/// Create a capture that is truncated mid-record.
+fn fixture_truncated() -> Vec<u8> {
+    let mut buf = Vec::new();
+    let clock = CaptureClock::new().expect("create clock");
+    let mut writer = CaptureWriter::new(&mut buf, &clock).expect("write header");
+    let host_ns = clock.host_recv_ns().expect("get host_ns");
+    writer
+        .write_device_table(
+            0,
+            host_ns,
+            "/dev/bus/usb/001/002",
+            "TestDevice",
+            "ABC123",
+            &[0x01, 0x02],
+        )
+        .expect("write device");
+    // Truncate by removing last 10 bytes
+    buf.truncate(buf.len() - 10);
+    buf
+}
+
+/// Create a capture with an unknown frame type (opaque).
+fn fixture_unknown_frame_type() -> Vec<u8> {
+    let mut buf = Vec::new();
+    let clock = CaptureClock::new().expect("create clock");
+    let mut writer = CaptureWriter::new(&mut buf, &clock).expect("write header");
+    let host_ns = clock.host_recv_ns().expect("get host_ns");
+    writer
+        .write_device_table(
+            0,
+            host_ns,
+            "/dev/bus/usb/001/002",
+            "TestDevice",
+            "ABC123",
+            &[0x01, 0x02],
+        )
+        .expect("write device");
+    // Write a frame with unknown frame type (0xFF)
+    let unknown_frame = build_frame_with_type(0xFF, &[0xAA, 0xBB]);
+    writer
+        .write_firmware_frame(0, host_ns + 1000, &unknown_frame)
+        .expect("write frame");
+    buf
+}
+
+/// Create a capture with two devices and a malformed frame on device 1.
+fn fixture_two_devices_bad_frame() -> Vec<u8> {
+    let mut buf = Vec::new();
+    let clock = CaptureClock::new().expect("create clock");
+    let mut writer = CaptureWriter::new(&mut buf, &clock).expect("write header");
+    let mut host_ns = clock.host_recv_ns().expect("get host_ns");
+
+    // Device 0
+    writer
+        .write_device_table(
+            0,
+            host_ns,
+            "/dev/bus/usb/001/002",
+            "DeviceA",
+            "SN001",
+            &[0x01],
+        )
+        .expect("write device 0");
+    host_ns += 1000;
+    let frame0 = build_valid_critical_frame();
+    writer
+        .write_firmware_frame(0, host_ns, &frame0)
+        .expect("write frame 0");
+
+    // Device 1
+    host_ns += 1000;
+    writer
+        .write_device_table(
+            1,
+            host_ns,
+            "/dev/bus/usb/001/003",
+            "DeviceB",
+            "SN002",
+            &[0x02],
+        )
+        .expect("write device 1");
+    host_ns += 1000;
+    let bad_frame = build_malformed_frame();
+    writer
+        .write_firmware_frame(1, host_ns, &bad_frame)
+        .expect("write bad frame");
+
+    // Another good frame on device 0
+    host_ns += 1000;
+    writer
+        .write_firmware_frame(0, host_ns, &frame0)
+        .expect("write frame 0 again");
+
+    buf
+}
+
+/// Create a capture with invalid UTF-8 in device table strings.
+fn fixture_invalid_utf8() -> Vec<u8> {
+    let mut buf = Vec::new();
+    let clock = CaptureClock::new().expect("create clock");
+    let host_ns = clock.host_recv_ns().expect("get host_ns");
+    // Manually write the file header
+    buf.extend_from_slice(&0x46525446u32.to_le_bytes()); // FILE_MAGIC
+    buf.extend_from_slice(&1u16.to_le_bytes()); // FILE_VERSION
+    buf.extend_from_slice(&32u16.to_le_bytes()); // FILE_HEADER_LEN
+    buf.extend_from_slice(&clock.start_unix_ns().to_le_bytes()); // start_unix_ns
+    buf.extend_from_slice(&clock.start_mono_ns().to_le_bytes()); // start_mono_ns
+    buf.extend_from_slice(&0u64.to_le_bytes()); // reserved
+
+    // Manually write a device table record with invalid UTF-8
+    buf.extend_from_slice(&0x52525446u32.to_le_bytes()); // RECORD_MAGIC
+    buf.push(1); // RECORD_VERSION
+    buf.push(1); // RECORD_TYPE_DEVICE_TABLE
+    buf.extend_from_slice(&32u16.to_le_bytes()); // RECORD_HEADER_LEN
+    buf.extend_from_slice(&0u16.to_le_bytes()); // device_index
+    buf.extend_from_slice(&0u16.to_le_bytes()); // flags
+    buf.extend_from_slice(&host_ns.to_le_bytes()); // host_recv_ns
+
+    // Build payload with invalid UTF-8
+    let mut payload = Vec::new();
+    // usb_path with invalid UTF-8
+    let invalid_bytes = vec![0xFF, 0xFE, 0xFD];
+    payload.extend_from_slice(&(invalid_bytes.len() as u16).to_le_bytes());
+    payload.extend_from_slice(&invalid_bytes);
+    // product
+    let product = b"Test";
+    payload.extend_from_slice(&(product.len() as u16).to_le_bytes());
+    payload.extend_from_slice(product);
+    // serial
+    let serial = b"SN";
+    payload.extend_from_slice(&(serial.len() as u16).to_le_bytes());
+    payload.extend_from_slice(serial);
+    // metadata
+    let metadata = vec![0x01];
+    payload.extend_from_slice(&(metadata.len() as u32).to_le_bytes());
+    payload.extend_from_slice(&metadata);
+
+    buf.extend_from_slice(&(payload.len() as u32).to_le_bytes()); // payload_len
+    buf.extend_from_slice(&0u64.to_le_bytes()); // reserved
+    buf.extend_from_slice(&payload);
+
+    buf
+}
+
+/// Build a valid Critical frame for testing.
+fn build_valid_critical_frame() -> Vec<u8> {
+    let mut frame = Vec::new();
+    // Frame header (32 bytes)
+    frame.extend_from_slice(b"FTRC"); // magic (4 bytes)
+    frame.push(25); // protocol_version (1 byte)
+    frame.push(32); // header_len (1 byte)
+    frame.push(1); // frame_type (CRITICAL) (1 byte)
+    frame.push(0); // flags (1 byte)
+    frame.extend_from_slice(&88u16.to_le_bytes()); // payload_len (protocol 25) (2 bytes)
+    frame.push(1); // source_kind (1 byte)
+    frame.push(0); // source_index (1 byte)
+    frame.extend_from_slice(&100u32.to_le_bytes()); // sequence (4 bytes)
+    frame.extend_from_slice(&123456u64.to_le_bytes()); // timestamp_ticks (8 bytes)
+    frame.extend_from_slice(&1u32.to_le_bytes()); // boot_id (4 bytes)
+    // Total: 28 bytes, pad to 32
+    frame.extend_from_slice(&[0u8; 4]);
+
+    // Payload (88 bytes for protocol 25 Critical)
+    frame.extend_from_slice(&[0u8; 88]);
+
+    frame
+}
+
+/// Build a frame with a specific frame type.
+fn build_frame_with_type(frame_type: u8, payload: &[u8]) -> Vec<u8> {
+    let mut frame = Vec::new();
+    // Frame header (32 bytes)
+    frame.extend_from_slice(b"FTRC"); // magic (4 bytes)
+    frame.push(25); // protocol_version (1 byte)
+    frame.push(32); // header_len (1 byte)
+    frame.push(frame_type); // frame_type (1 byte)
+    frame.push(0); // flags (1 byte)
+    frame.extend_from_slice(&(payload.len() as u16).to_le_bytes()); // payload_len (2 bytes)
+    frame.push(1); // source_kind (1 byte)
+    frame.push(0); // source_index (1 byte)
+    frame.extend_from_slice(&100u32.to_le_bytes()); // sequence (4 bytes)
+    frame.extend_from_slice(&123456u64.to_le_bytes()); // timestamp_ticks (8 bytes)
+    frame.extend_from_slice(&1u32.to_le_bytes()); // boot_id (4 bytes)
+    // Total so far: 4 + 1 + 1 + 1 + 1 + 2 + 1 + 1 + 4 + 8 + 4 = 28 bytes
+    // Pad to 32 bytes
+    frame.extend_from_slice(&[0u8; 4]);
+    // Now add payload
+    frame.extend_from_slice(payload);
+    frame
+}
+
+/// Build a malformed frame (too short header).
+fn build_malformed_frame() -> Vec<u8> {
+    vec![0xAA, 0xBB, 0xCC, 0xDD] // Only 4 bytes, not a valid frame
+}
+
+#[test]
+fn test_decode_empty_capture() {
+    let capture = fixture_empty();
+    let mut output = Vec::new();
+    let result = foci_trace::decode::run_decode(
+        foci_trace::args::DecodeArgs {
+            input: None,
+            jsonl: true,
+        },
+        Cursor::new(capture),
+        &mut output,
+    );
+
+    // Should fail with empty capture
+    assert!(result.is_err());
+    // Should print error to stderr in real usage
+}
+
+#[test]
+fn test_decode_header_only() {
+    let capture = fixture_header_only();
+    let mut output = Vec::new();
+    let result = foci_trace::decode::run_decode(
+        foci_trace::args::DecodeArgs {
+            input: None,
+            jsonl: true,
+        },
+        Cursor::new(capture),
+        &mut output,
+    );
+
+    assert!(result.is_ok());
+    let output_str = String::from_utf8(output).expect("valid UTF-8");
+    let lines: Vec<&str> = output_str.trim().lines().collect();
+
+    assert_eq!(lines.len(), 2, "output: {}", output_str);
+    // First line: schema
+    assert!(lines[0].contains(r#""schema":1"#), "line 0: {}", lines[0]);
+    // Second line: header
+    assert!(lines[1].contains(r#""t":"header"#), "line 1: {}", lines[1]);
+    assert!(
+        lines[1].contains(r#""file_version":1"#),
+        "line 1: {}",
+        lines[1]
+    );
+    // Check that timestamps exist (don't check exact values since we use real clock)
+    assert!(
+        lines[1].contains(r#""start_unix_ns":"#),
+        "line 1: {}",
+        lines[1]
+    );
+    assert!(
+        lines[1].contains(r#""start_mono_ns":"#),
+        "line 1: {}",
+        lines[1]
+    );
+}
+
+#[test]
+fn test_decode_truncated() {
+    let capture = fixture_truncated();
+    let mut output = Vec::new();
+    let result = foci_trace::decode::run_decode(
+        foci_trace::args::DecodeArgs {
+            input: None,
+            jsonl: true,
+        },
+        Cursor::new(capture),
+        &mut output,
+    );
+
+    assert!(result.is_ok());
+    let output_str = String::from_utf8(output).expect("valid UTF-8");
+    let lines: Vec<&str> = output_str.trim().lines().collect();
+
+    // Should have schema, header, and truncated (the device record was truncated mid-payload)
+    assert_eq!(lines.len(), 3, "output: {}", output_str);
+    // Last line should be truncated
+    let last = lines.last().unwrap();
+    assert!(last.contains(r#""t":"truncated"#), "last: {}", last);
+    assert!(last.contains(r#""tail_bytes":"#), "last: {}", last);
+}
+
+#[test]
+fn test_decode_unknown_frame_type() {
+    let capture = fixture_unknown_frame_type();
+    let mut output = Vec::new();
+    let result = foci_trace::decode::run_decode(
+        foci_trace::args::DecodeArgs {
+            input: None,
+            jsonl: true,
+        },
+        Cursor::new(capture),
+        &mut output,
+    );
+
+    assert!(result.is_ok());
+    let output_str = String::from_utf8(output).expect("valid UTF-8");
+    let lines: Vec<&str> = output_str.trim().lines().collect();
+
+    // Should have schema, header, device, and opaque
+    assert!(lines.len() >= 4, "output: {}", output_str);
+
+    // Find the opaque line
+    let opaque_line = lines.iter().find(|l| l.contains(r#""t":"opaque"#));
+    assert!(opaque_line.is_some(), "output: {}", output_str);
+    let opaque = opaque_line.unwrap();
+    assert!(opaque.contains(r#""device":0"#));
+    assert!(opaque.contains(r#""reason":"#));
+    assert!(opaque.contains(r#""payload_hex":"#));
+}
+
+#[test]
+fn test_decode_two_devices_bad_frame() {
+    let capture = fixture_two_devices_bad_frame();
+    let mut output = Vec::new();
+    let result = foci_trace::decode::run_decode(
+        foci_trace::args::DecodeArgs {
+            input: None,
+            jsonl: true,
+        },
+        Cursor::new(capture),
+        &mut output,
+    );
+
+    assert!(result.is_ok());
+    let output_str = String::from_utf8(output).expect("valid UTF-8");
+    let lines: Vec<&str> = output_str.trim().lines().collect();
+
+    // Count device records
+    let device_lines: Vec<_> = lines
+        .iter()
+        .filter(|l| l.contains(r#""t":"device"#))
+        .collect();
+    assert_eq!(device_lines.len(), 2);
+
+    // Check device 0 and device 1
+    assert!(device_lines.iter().any(|l| l.contains(r#""device":0"#)));
+    assert!(device_lines.iter().any(|l| l.contains(r#""device":1"#)));
+
+    // Should have a decode_error for device 1
+    let error_line = lines.iter().find(|l| l.contains(r#""t":"decode_error"#));
+    assert!(error_line.is_some());
+    let error = error_line.unwrap();
+    assert!(error.contains(r#""device":1"#));
+    assert!(error.contains(r#""reason":"#));
+    assert!(error.contains(r#""raw_hex":"#));
+
+    // Should still have good frames from device 0
+    let frame_lines: Vec<_> = lines
+        .iter()
+        .filter(|l| l.contains(r#""t":"frame"#))
+        .collect();
+    assert!(frame_lines.len() >= 2);
+    assert!(frame_lines.iter().all(|l| l.contains(r#""device":0"#)));
+}
+
+#[test]
+fn test_decode_invalid_utf8() {
+    let capture = fixture_invalid_utf8();
+    let mut output = Vec::new();
+    let result = foci_trace::decode::run_decode(
+        foci_trace::args::DecodeArgs {
+            input: None,
+            jsonl: true,
+        },
+        Cursor::new(capture),
+        &mut output,
+    );
+
+    // Should succeed with lossy conversion
+    assert!(result.is_ok());
+    let output_str = String::from_utf8(output).expect("valid UTF-8");
+    let lines: Vec<&str> = output_str.trim().lines().collect();
+
+    // Should have device line with replacement characters
+    let device_line = lines.iter().find(|l| l.contains(r#""t":"device"#));
+    assert!(device_line.is_some());
+    // The lossy conversion should produce a valid JSON string
+    let device = device_line.unwrap();
+    assert!(device.contains(r#""usb_path":"#));
+}

@@ -14,6 +14,7 @@ pub struct Cli {
 pub enum Command {
     List(ListArgs),
     Record(RecordArgs),
+    Decode(DecodeArgs),
 }
 
 #[derive(Debug, Args)]
@@ -75,4 +76,14 @@ fn parse_finite_nonnegative_f64(value: &str) -> Result<f64, String> {
         return Err("value must be non-negative".to_string());
     }
     Ok(parsed)
+}
+
+#[derive(Debug, Args)]
+pub struct DecodeArgs {
+    /// Input capture file. Use '-' or omit for stdin.
+    pub input: Option<PathBuf>,
+
+    /// Output JSONL format (required).
+    #[arg(long, required = true)]
+    pub jsonl: bool,
 }
