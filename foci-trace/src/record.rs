@@ -11,11 +11,11 @@ use crossbeam_channel::{Receiver, Sender};
 use thiserror::Error;
 
 use crate::args::{ListArgs, RecordArgs};
-use crate::capture_file::{CaptureWriter, HostLoss};
-use crate::clock::{CaptureClock, ClockError};
-use crate::protocol::ProtocolError;
-use crate::usb::{OpenTraceDevice, UsbTraceError, find_trace_devices};
+use foci_trace_capture::clock::{CaptureClock, ClockError};
+use foci_trace_capture::writer::{CaptureWriter, HostLoss};
+use foci_trace_proto::ProtocolError;
 use foci_trace_usb::session::{FrameSource, pump_source};
+use foci_trace_usb::{OpenTraceDevice, UsbTraceError, find_trace_devices};
 
 #[derive(Debug, Error)]
 pub enum RecordError {

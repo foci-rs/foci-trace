@@ -4,12 +4,12 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use bytes::Bytes;
-use foci_trace::capture_file::CaptureWriter;
-use foci_trace::clock::CaptureClock;
 use foci_trace::record::{
     CapturedFrame, HostCounters, ReaderStartup, create_capture_output, drain_writer,
     wait_for_reader_startups_then_write_ready, write_ready_file,
 };
+use foci_trace_capture::clock::CaptureClock;
+use foci_trace_capture::writer::CaptureWriter;
 
 #[test]
 fn create_capture_output_creates_parent_directory() {
