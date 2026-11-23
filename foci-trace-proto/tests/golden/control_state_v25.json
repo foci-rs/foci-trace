@@ -1,0 +1,42 @@
+{
+  "header": {
+    "protocol_version": 25,
+    "header_len": 32,
+    "frame_type": 10,
+    "flags": 0,
+    "payload_len": 88,
+    "source_kind": 0,
+    "source_index": 0,
+    "sequence": 1,
+    "timestamp_ticks": 1000,
+    "boot_id": 42
+  },
+  "payload": {
+    "change_sequence": 9,
+    "applied_tick": 123456,
+    "applied_request": 1,
+    "applied_request_name": "outer_gains",
+    "encoder_counts_per_rev": 4000,
+    "pwm_frequency_hz": 50000,
+    "velocity_meter": 2,
+    "velocity_filter_hz": 11,
+    "torque_filter_hz": 22,
+    "position_filter_hz": 33,
+    "flux_filter_hz": 44,
+    "velocity_p": 841,
+    "velocity_i": 256,
+    "position_p": 141,
+    "position_i": 0,
+    "torque_p": 1200,
+    "torque_i": 300,
+    "flux_p": 1200,
+    "flux_i": 300,
+    "velocity_ff_enable": 1,
+    "velocity_ff_permille": 1000,
+    "accel_ff_enable": 1,
+    "accel_ff_gain": 77,
+    "decel_ff_gain": 88,
+    "run_current": 1500,
+    "voltage_limit": 23169
+  }
+}

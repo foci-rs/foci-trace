@@ -9,9 +9,10 @@ use thiserror::Error;
 
 use crate::critical::{ControlDetail, Critical, CurrentPath};
 use crate::header::{
-    FRAME_TYPE_CONTROL_DETAIL, FRAME_TYPE_CRITICAL, FRAME_TYPE_CURRENT_PATH, FrameHeader,
-    ProtocolError,
+    FRAME_TYPE_CONTROL_DETAIL, FRAME_TYPE_CRITICAL, FRAME_TYPE_CURRENT_PATH, FRAME_TYPE_STATUS,
+    FrameHeader, ProtocolError,
 };
+use crate::status::Status;
 
 /// Supported protocol versions.
 ///
@@ -59,6 +60,8 @@ pub enum FrameBody {
     CurrentPath(CurrentPath),
     /// Control-loop intermediate values.
     ControlDetail(ControlDetail),
+    /// Status diagnostic counters.
+    Status(Status),
     /// Frame type not yet implemented or protocol version unsupported.
     Opaque {
         reason: OpaqueReason,
@@ -112,6 +115,7 @@ pub fn decode_frame(data: &[u8]) -> Result<Frame, DecodeError> {
         FRAME_TYPE_CONTROL_DETAIL => {
             FrameBody::ControlDetail(ControlDetail::decode(&header, payload)?)
         }
+        FRAME_TYPE_STATUS => FrameBody::Status(Status::decode(&header, payload)?),
         _ => FrameBody::Opaque {
             reason: OpaqueReason::UnknownFrameType,
             payload: Bytes::copy_from_slice(payload),
