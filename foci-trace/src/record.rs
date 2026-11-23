@@ -11,7 +11,7 @@ use crossbeam_channel::{Receiver, Sender};
 use thiserror::Error;
 
 use crate::args::{ListArgs, RecordArgs};
-use crate::capture_file::CaptureWriter;
+use crate::capture_file::{CaptureWriter, HostLoss};
 use crate::clock::{CaptureClock, ClockError};
 use crate::protocol::ProtocolError;
 use crate::usb::{OpenTraceDevice, UsbTraceError, find_trace_devices};
@@ -221,14 +221,41 @@ pub fn run_record(args: RecordArgs) -> Result<(), RecordError> {
 
     let mut counters = HostCounters::default();
     let writer_result = drain_writer(rx, &mut writer, &mut counters, Arc::clone(&writer_failed));
+
+    // Collect per-device counters from reader threads
+    let mut per_device_counters = Vec::new();
     for handle in handles {
         if let Ok(reader) = handle.join() {
-            counters.channel_drops += reader.channel_drops;
-            counters.parser_errors += reader.parser_errors;
-            counters.parser_resync_bytes += reader.parser_resync_bytes;
-            counters.io_errors += reader.io_errors;
+            per_device_counters.push(reader);
+            counters.channel_drops += per_device_counters.last().unwrap().channel_drops;
+            counters.parser_errors += per_device_counters.last().unwrap().parser_errors;
+            counters.parser_resync_bytes += per_device_counters.last().unwrap().parser_resync_bytes;
+            counters.io_errors += per_device_counters.last().unwrap().io_errors;
         }
     }
+
+    // Write host loss records for devices with nonzero counters
+    let interval_start_ns = clock.start_mono_ns();
+    let interval_end_ns = clock.host_recv_ns()?;
+    for (device_index, reader_counters) in per_device_counters.iter().enumerate() {
+        if reader_counters.channel_drops > 0
+            || reader_counters.parser_resync_bytes > 0
+            || reader_counters.io_errors > 0
+        {
+            let loss = HostLoss {
+                channel_drops: reader_counters.channel_drops,
+                resync_bytes: reader_counters.parser_resync_bytes,
+                usb_errors: reader_counters.io_errors,
+            };
+            writer.write_host_loss(
+                u16::try_from(device_index).expect("device index fits u16"),
+                interval_start_ns,
+                interval_end_ns,
+                loss,
+            )?;
+        }
+    }
+
     writer.flush()?;
     writer_result?;
     eprintln!(
