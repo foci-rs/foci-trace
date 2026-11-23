@@ -3,14 +3,14 @@ use foci_trace::args::{Cli, Command};
 
 #[test]
 fn record_requires_output_path() {
-    let err = Cli::try_parse_from(["foci-trace-capture", "record"]).unwrap_err();
+    let err = Cli::try_parse_from(["foci-trace", "record"]).unwrap_err();
     assert_eq!(err.kind(), clap::error::ErrorKind::MissingRequiredArgument);
 }
 
 #[test]
 fn record_accepts_ready_file_and_serial_filters() {
     let cli = Cli::parse_from([
-        "foci-trace-capture",
+        "foci-trace",
         "record",
         "--output",
         "/tmp/capture.bin",
@@ -43,7 +43,7 @@ fn record_accepts_ready_file_and_serial_filters() {
 #[test]
 fn record_rejects_nan_duration() {
     let err = Cli::try_parse_from([
-        "foci-trace-capture",
+        "foci-trace",
         "record",
         "--output",
         "/tmp/capture.bin",
@@ -58,7 +58,7 @@ fn record_rejects_nan_duration() {
 #[test]
 fn record_rejects_inf_warmup() {
     let err = Cli::try_parse_from([
-        "foci-trace-capture",
+        "foci-trace",
         "record",
         "--output",
         "/tmp/capture.bin",
@@ -72,12 +72,7 @@ fn record_rejects_inf_warmup() {
 
 #[test]
 fn record_drain_s_defaults_and_is_settable() {
-    let cli = Cli::parse_from([
-        "foci-trace-capture",
-        "record",
-        "--output",
-        "/tmp/capture.bin",
-    ]);
+    let cli = Cli::parse_from(["foci-trace", "record", "--output", "/tmp/capture.bin"]);
     let args = match cli.command {
         Command::Record(args) => args,
         other => panic!("expected record command, got {other:?}"),
@@ -85,7 +80,7 @@ fn record_drain_s_defaults_and_is_settable() {
     assert_eq!(args.drain_s, 0.5);
 
     let cli = Cli::parse_from([
-        "foci-trace-capture",
+        "foci-trace",
         "record",
         "--output",
         "/tmp/capture.bin",
@@ -102,7 +97,7 @@ fn record_drain_s_defaults_and_is_settable() {
 #[test]
 fn record_rejects_zero_packet_size() {
     let err = Cli::try_parse_from([
-        "foci-trace-capture",
+        "foci-trace",
         "record",
         "--output",
         "/tmp/capture.bin",
@@ -115,7 +110,7 @@ fn record_rejects_zero_packet_size() {
 
 #[test]
 fn list_accepts_serial_filters() {
-    let cli = Cli::parse_from(["foci-trace-capture", "list", "--serial", "AAA"]);
+    let cli = Cli::parse_from(["foci-trace", "list", "--serial", "AAA"]);
 
     let args = match cli.command {
         Command::List(args) => args,

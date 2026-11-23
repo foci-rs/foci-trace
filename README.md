@@ -12,13 +12,13 @@ a development tool for the FOCI firmware, not a supported product.
 
 ## Capture
 
-`foci-trace-capture` is a Rust binary. It reads the trace interface that the FOCI firmware
+`foci-trace` is a Rust binary. It reads the trace interface that the FOCI firmware
 exposes over USB, and writes the frames to a capture file.
 
 ```sh
 cargo build --release
-foci-trace-capture list
-foci-trace-capture record --output capture.bin --duration-s 60
+foci-trace list
+foci-trace record --output capture.bin --duration-s 60
 ```
 
 `--duration-s 0`, the default, records until SIGINT or SIGTERM. The recorder then drains
