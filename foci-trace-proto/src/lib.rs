@@ -13,6 +13,8 @@ mod header;
 mod metadata;
 mod status;
 
+pub mod vocabulary_generated;
+
 pub use assembler::FrameAssembler;
 pub use control_state::ControlState;
 pub use critical::{ControlDetail, Critical, CurrentPath};
