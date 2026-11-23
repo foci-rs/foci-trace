@@ -30,10 +30,10 @@ pub struct RecordArgs {
     /// Recording duration in seconds. 0 means run until stopped with
     /// SIGINT/SIGTERM (Ctrl-C or `kill`), which stops the capture cleanly
     /// at the next frame boundary and flushes it.
-    #[arg(long, default_value_t = 0.0)]
+    #[arg(long, default_value_t = 0.0, value_parser = parse_finite_nonnegative_f64)]
     pub duration_s: f64,
 
-    #[arg(long, default_value_t = 2.0)]
+    #[arg(long, default_value_t = 2.0, value_parser = parse_finite_nonnegative_f64)]
     pub warmup_s: f64,
 
     /// Seconds to keep reading past a stop signal (SIGINT/SIGTERM) before
@@ -41,7 +41,7 @@ pub struct RecordArgs {
     /// in flight over USB at the instant a caller signals this process
     /// (e.g. right when a wrapped command's response returns); draining a
     /// short grace period catches them instead of truncating the capture.
-    #[arg(long, default_value_t = 0.5)]
+    #[arg(long, default_value_t = 0.5, value_parser = parse_finite_nonnegative_f64)]
     pub drain_s: f64,
 
     #[arg(long, default_value_t = 4096, value_parser = parse_nonzero_usize)]
@@ -60,6 +60,19 @@ fn parse_nonzero_usize(value: &str) -> Result<usize, String> {
         .map_err(|err| format!("invalid positive integer: {err}"))?;
     if parsed == 0 {
         return Err("value must be greater than zero".to_string());
+    }
+    Ok(parsed)
+}
+
+fn parse_finite_nonnegative_f64(value: &str) -> Result<f64, String> {
+    let parsed = value
+        .parse::<f64>()
+        .map_err(|err| format!("invalid number: {err}"))?;
+    if !parsed.is_finite() {
+        return Err("value must be finite (not NaN or infinity)".to_string());
+    }
+    if parsed < 0.0 {
+        return Err("value must be non-negative".to_string());
     }
     Ok(parsed)
 }

@@ -41,6 +41,36 @@ fn record_accepts_ready_file_and_serial_filters() {
 }
 
 #[test]
+fn record_rejects_nan_duration() {
+    let err = Cli::try_parse_from([
+        "foci-trace-capture",
+        "record",
+        "--output",
+        "/tmp/capture.bin",
+        "--duration-s",
+        "NaN",
+    ])
+    .unwrap_err();
+
+    assert_eq!(err.kind(), clap::error::ErrorKind::ValueValidation);
+}
+
+#[test]
+fn record_rejects_inf_warmup() {
+    let err = Cli::try_parse_from([
+        "foci-trace-capture",
+        "record",
+        "--output",
+        "/tmp/capture.bin",
+        "--warmup-s",
+        "inf",
+    ])
+    .unwrap_err();
+
+    assert_eq!(err.kind(), clap::error::ErrorKind::ValueValidation);
+}
+
+#[test]
 fn record_drain_s_defaults_and_is_settable() {
     let cli = Cli::parse_from([
         "foci-trace-capture",
