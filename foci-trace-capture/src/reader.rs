@@ -77,8 +77,8 @@ impl<R: Read> CaptureReader<R> {
                     if total == 0 {
                         return Err(CaptureError::Empty);
                     }
-                    // Got some bytes but not a full header; this is a short/bad header
-                    break;
+                    // Got some bytes but not a full header; this is a truncated header
+                    return Err(CaptureError::BadMagic);
                 }
                 Ok(n) => {
                     total += n;

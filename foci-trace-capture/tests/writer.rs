@@ -124,3 +124,37 @@ fn write_host_loss_round_trip() {
     assert_eq!(resync_bytes, 456);
     assert_eq!(usb_errors, 789);
 }
+
+#[test]
+fn truncated_file_header_is_rejected() {
+    // Create a valid file header start (magic + version + header_len)
+    let mut truncated = Vec::new();
+    truncated.extend_from_slice(b"FTRF"); // magic
+    truncated.extend_from_slice(&1u16.to_le_bytes()); // version
+    truncated.extend_from_slice(&32u16.to_le_bytes()); // header_len
+    // Stop here - only 8 bytes, should be 32
+
+    let cursor = Cursor::new(truncated);
+    let result = CaptureReader::new(cursor);
+
+    // Should return an error, not succeed with zero-filled remainder
+    assert!(result.is_err());
+    match result {
+        Err(foci_trace_capture::reader::CaptureError::BadMagic) => (),
+        Err(e) => panic!("Expected BadMagic error, got {}", e),
+        Ok(_) => panic!("Expected error but got Ok"),
+    }
+}
+
+#[test]
+fn empty_file_returns_empty_error() {
+    let cursor = Cursor::new(Vec::new());
+    let result = CaptureReader::new(cursor);
+
+    assert!(result.is_err());
+    match result {
+        Err(foci_trace_capture::reader::CaptureError::Empty) => (),
+        Err(e) => panic!("Expected Empty error, got {}", e),
+        Ok(_) => panic!("Expected error but got Ok"),
+    }
+}
