@@ -12,7 +12,7 @@ import struct
 import sys
 from dataclasses import asdict, dataclass, field
 from statistics import median
-from typing import BinaryIO
+from typing import Any, BinaryIO
 
 from .capture_file import iter_frames
 from .commissioning import (
@@ -1803,7 +1803,7 @@ def _finalize_motion_segments(
 
 def _observe_event_frame(
     state: _DeviceState,
-    record: CaptureRecord,
+    record: Any,  # _RecordAdapter with device_index attribute
     frame: Frame,
     commissioning: CommissioningCaptureBuilder,
 ) -> None:
@@ -1828,7 +1828,7 @@ def _observe_event_frame(
 
 def _observe_firmware_frame(
     state: _DeviceState,
-    record: CaptureRecord,
+    record: Any,  # _RecordAdapter with device_index and host_recv_ns
     frame: Frame,
     commissioning: CommissioningCaptureBuilder,
     steady_after_s: float,
@@ -2010,7 +2010,7 @@ def analyze_capture(
         corexy_plus=corexy_plus,
         corexy_minus=corexy_minus,
         tracking_lag=tracking_lag,
-        truncated_tail_bytes=0,  # Truncation is detected by iter_frames but not exposed as byte count
+        truncated_tail_bytes=0,  # Truncation detected but byte count not exposed
     )
 
 

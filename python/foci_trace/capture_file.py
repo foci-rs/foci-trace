@@ -8,10 +8,12 @@ import os
 import shutil
 import struct
 import subprocess
-import tempfile
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Any, BinaryIO
+from typing import TYPE_CHECKING, Any, BinaryIO
+
+if TYPE_CHECKING:
+    from .protocol import Frame
 
 FILE_MAGIC = 0x46525446
 RECORD_MAGIC = 0x52525446
@@ -202,7 +204,7 @@ def _enrich_event_payload(payload: dict[str, Any]) -> None:
             )
 
 
-def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
+def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:  # noqa: PLR0912, PLR0915
     """Decode capture frames via foci-trace decode --jsonl.
 
     Args:
@@ -266,8 +268,6 @@ def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
         process.stdin.close()
 
     # Stream output lines
-    device_table: dict[int, dict[str, Any]] = {}
-
     for line in process.stdout:
         line = line.decode("utf-8").strip()
         if not line:

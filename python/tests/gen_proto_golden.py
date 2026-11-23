@@ -19,7 +19,6 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from foci_trace.capture_file import RECORD_TYPE_FIRMWARE_FRAME, CaptureReader
 from foci_trace.protocol import (
-    FRAME_MAGIC,
     FRAME_TYPE_CONTROL_DETAIL,
     FRAME_TYPE_CONTROL_STATE,
     FRAME_TYPE_CRITICAL,
@@ -27,7 +26,6 @@ from foci_trace.protocol import (
     FRAME_TYPE_EVENT,
     FRAME_TYPE_METADATA,
     FRAME_TYPE_STATUS,
-    HEADER_LEN,
     decode_frame,
 )
 
@@ -217,7 +215,7 @@ def generate_synthetic_frames(output_dir: Path) -> dict[tuple[int, int], tuple[b
     return synthetic
 
 
-def main():
+def main():  # noqa: PLR0912, PLR0915
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "capture_dir",
@@ -233,11 +231,6 @@ def main():
 
     # Map (protocol_version, frame_type) -> (raw_bytes, decoded_dict)
     seen: dict[tuple[int, int], tuple[bytes, dict]] = {}
-    critical_family_types = {
-        FRAME_TYPE_CRITICAL: "critical",
-        FRAME_TYPE_CURRENT_PATH: "current_path",
-        FRAME_TYPE_CONTROL_DETAIL: "control_detail",
-    }
     all_frame_types = {
         FRAME_TYPE_CRITICAL: "critical",
         FRAME_TYPE_CURRENT_PATH: "current_path",
@@ -266,12 +259,12 @@ def main():
                 for record in reader.records():
                     if record.record_type != RECORD_TYPE_FIRMWARE_FRAME:
                         continue
-                    
+
                     frames_checked += 1
                     # Sample only every 100th frame for speed
                     if frames_checked % 100 != 0:
                         continue
-                    
+
                     # Decode frame to get header info
                     try:
                         frame = decode_frame(record.payload)
@@ -309,7 +302,7 @@ def main():
     for (version, frame_type), (raw_bytes, payload) in sorted(seen.items()):
         type_name = all_frame_types[frame_type]
         base_name = f"{type_name}_v{version}"
-        
+
         # Write raw frame bytes
         bin_path = args.output_dir / f"{base_name}.bin"
         bin_path.write_bytes(raw_bytes)
@@ -332,7 +325,7 @@ def main():
             },
             "payload": payload,
         }
-        
+
         json_path = args.output_dir / f"{base_name}.json"
         json_path.write_text(json.dumps(expected, indent=2) + "\n")
         total_size += json_path.stat().st_size

@@ -4,7 +4,6 @@ import io
 import struct
 
 import pytest
-
 from foci_trace.capture_file import CaptureWriter, iter_frames
 
 
@@ -13,7 +12,9 @@ def test_iter_frames_basic() -> None:
     # Create a test capture
     output = io.BytesIO()
     writer = CaptureWriter(output, start_unix_ns=1000000000, start_mono_ns=2000000000)
-    writer.write_device_table(0, 100, "1-1", "FOCI OpenFFBoard (trace)", "ABC123", b"\x09\x00\x00\x00")
+    writer.write_device_table(
+        0, 100, "1-1", "FOCI OpenFFBoard (trace)", "ABC123", b"\x09\x00\x00\x00"
+    )
 
     # Create a valid critical frame
     magic = 0x43525446
@@ -104,7 +105,9 @@ def test_iter_frames_decode_error() -> None:
     """Test iter_frames with a malformed frame."""
     output = io.BytesIO()
     writer = CaptureWriter(output, start_unix_ns=1000000000, start_mono_ns=2000000000)
-    writer.write_device_table(0, 100, "1-1", "FOCI OpenFFBoard (trace)", "ABC123", b"\x09\x00\x00\x00")
+    writer.write_device_table(
+        0, 100, "1-1", "FOCI OpenFFBoard (trace)", "ABC123", b"\x09\x00\x00\x00"
+    )
     # Write a truncated frame
     writer.write_firmware_frame(0, 120, b"\x46\x54\x52\x43\x09\x00\x14\x00")
 
@@ -131,7 +134,9 @@ def test_iter_frames_truncated_tail() -> None:
     """Test iter_frames with a truncated tail still yields frames before truncation."""
     output = io.BytesIO()
     writer = CaptureWriter(output, start_unix_ns=1000000000, start_mono_ns=2000000000)
-    writer.write_device_table(0, 100, "1-1", "FOCI OpenFFBoard (trace)", "ABC123", b"\x09\x00\x00\x00")
+    writer.write_device_table(
+        0, 100, "1-1", "FOCI OpenFFBoard (trace)", "ABC123", b"\x09\x00\x00\x00"
+    )
 
     # Create TWO valid frames
     for seq in [1, 2]:
@@ -213,8 +218,12 @@ def test_iter_frames_multiple_devices() -> None:
     """Test iter_frames with multiple devices."""
     output = io.BytesIO()
     writer = CaptureWriter(output, start_unix_ns=1000000000, start_mono_ns=2000000000)
-    writer.write_device_table(0, 100, "1-1", "FOCI OpenFFBoard (trace)", "ABC123", b"\x09\x00\x00\x00")
-    writer.write_device_table(1, 110, "1-2", "FOCI OpenFFBoard (trace)", "DEF456", b"\x09\x00\x00\x00")
+    writer.write_device_table(
+        0, 100, "1-1", "FOCI OpenFFBoard (trace)", "ABC123", b"\x09\x00\x00\x00"
+    )
+    writer.write_device_table(
+        1, 110, "1-2", "FOCI OpenFFBoard (trace)", "DEF456", b"\x09\x00\x00\x00"
+    )
 
     # Create frames for both devices
     for device_index in [0, 1]:
