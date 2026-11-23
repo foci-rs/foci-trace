@@ -3,6 +3,8 @@ use nusb::transfer::{Bulk, Direction, In};
 use nusb::{DeviceInfo, Interface, MaybeFuture};
 use thiserror::Error;
 
+pub mod session;
+
 pub const TRACE_VENDOR_ID: u16 = 0x1d50;
 pub const TRACE_PRODUCT_ID: u16 = 0x614e;
 pub const TRACE_INTERFACE_CLASS: u8 = 0xff;

@@ -8,5 +8,7 @@ repository.workspace = true
 description = "USB device discovery for FOCI trace-enabled devices"
 
 [dependencies]
+bytes = "1"
+foci-trace-proto = { path = "../foci-trace-proto" }
 nusb = "0.2"
 thiserror = "2"

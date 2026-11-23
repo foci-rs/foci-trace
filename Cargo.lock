@@ -249,6 +249,8 @@ dependencies = [
 name = "foci-trace-usb"
 version = "0.1.0"
 dependencies = [
+ "bytes",
+ "foci-trace-proto",
  "nusb",
  "thiserror",
 ]
