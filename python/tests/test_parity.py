@@ -35,11 +35,11 @@ def test_parity_capture_1() -> None:
     """Test parity with legacy decoder on capture 1 (374K)."""
     # Use file path directly (not BinaryIO) to avoid stdin mode complexity
     result = analyze_capture(str(_CAPTURE_1))
-    
+
     # Normalize through JSON serialization to match types (string dict keys, lists not tuples)
     result_dict = json.loads(json.dumps(dataclasses.asdict(result)))
     expected = _load_expected_json("parity_1.json")
-    
+
     # Compare JSON representations (deep equality)
     assert result_dict == expected, (
         f"Adapter output differs from legacy decoder.\n"
@@ -51,11 +51,11 @@ def test_parity_capture_2() -> None:
     """Test parity with legacy decoder on capture 2 (390K)."""
     # Use file path directly (not BinaryIO) to avoid stdin mode complexity
     result = analyze_capture(str(_CAPTURE_2))
-    
+
     # Normalize through JSON serialization to match types (string dict keys, lists not tuples)
     result_dict = json.loads(json.dumps(dataclasses.asdict(result)))
     expected = _load_expected_json("parity_2.json")
-    
+
     assert result_dict == expected, (
         f"Adapter output differs from legacy decoder.\n"
         f"Differences: {_diff_summary(expected, result_dict)}"
@@ -66,11 +66,11 @@ def test_parity_capture_3() -> None:
     """Test parity with legacy decoder on capture 3 (437K)."""
     # Use file path directly (not BinaryIO) to avoid stdin mode complexity
     result = analyze_capture(str(_CAPTURE_3))
-    
+
     # Normalize through JSON serialization to match types (string dict keys, lists not tuples)
     result_dict = json.loads(json.dumps(dataclasses.asdict(result)))
     expected = _load_expected_json("parity_3.json")
-    
+
     assert result_dict == expected, (
         f"Adapter output differs from legacy decoder.\n"
         f"Differences: {_diff_summary(expected, result_dict)}"
@@ -80,12 +80,14 @@ def test_parity_capture_3() -> None:
 def _diff_summary(expected: dict, actual: dict) -> str:
     """Generate a summary of differences between two dicts."""
     differences = []
-    
+
     def compare_dicts(exp, act, path=""):
-        if type(exp) != type(act):
-            differences.append(f"{path}: type mismatch ({type(exp).__name__} vs {type(act).__name__})")
+        if not isinstance(exp, type(act)):
+            differences.append(
+                f"{path}: type mismatch ({type(exp).__name__} vs {type(act).__name__})"
+            )
             return
-        
+
         if isinstance(exp, dict):
             all_keys = set(exp.keys()) | set(act.keys())
             for key in all_keys:
@@ -100,10 +102,10 @@ def _diff_summary(expected: dict, actual: dict) -> str:
             if len(exp) != len(act):
                 differences.append(f"{path}: length mismatch ({len(exp)} vs {len(act)})")
             else:
-                for i, (e, a) in enumerate(zip(exp, act)):
+                for i, (e, a) in enumerate(zip(exp, act, strict=False)):
                     compare_dicts(e, a, f"{path}[{i}]")
         elif exp != act:
             differences.append(f"{path}: {exp!r} != {act!r}")
-    
+
     compare_dicts(expected, actual)
     return "\n".join(differences[:20])  # Limit to first 20 differences

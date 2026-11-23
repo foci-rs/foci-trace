@@ -16,4 +16,4 @@ def test_capture_writer_produces_valid_records() -> None:
     raw = output.getvalue()
     assert len(raw) > 32  # File header + device table + frame
     # File magic: 'FTRF' = 0x46525446 in little-endian
-    assert raw[0:4] == b'FTRF'
+    assert raw[0:4] == b"FTRF"

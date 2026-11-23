@@ -12,6 +12,15 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, BinaryIO
 
+from ._vocabulary_generated import (
+    COMMISSIONING_EVENT_NAMES,
+    EVENT_PHASE_BOUNDARY,
+    LEVEL_NAMES,
+    SUBSYSTEM_COMMISSIONING,
+    SUBSYSTEM_NAMES,
+    SUBSYSTEM_STEP_TIMER,
+)
+
 if TYPE_CHECKING:
     from .protocol import Frame
 
@@ -179,16 +188,7 @@ class CaptureFrame:
     truncated_tail_bytes: int = 0
 
 
-# Event subsystem and event IDs (from vocabulary)
-from ._vocabulary_generated import (
-    COMMISSIONING_EVENT_NAMES,
-    LEVEL_NAMES,
-    SUBSYSTEM_COMMISSIONING,
-    SUBSYSTEM_NAMES,
-    SUBSYSTEM_STEP_TIMER,
-    EVENT_PHASE_BOUNDARY,
-)
-
+# Event subsystem and event IDs (from vocabulary at top of file)
 _PHASE_CLASS_NAMES = {0: "accel", 1: "cruise", 2: "decel"}
 _ENGINE_KIND_NAMES = {1: "commission", 2: "calibrate", 3: "selftest"}
 
