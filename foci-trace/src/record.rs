@@ -222,7 +222,6 @@ pub fn run_record(args: RecordArgs) -> Result<(), RecordError> {
     let mut counters = HostCounters::default();
     let writer_result = drain_writer(rx, &mut writer, &mut counters, Arc::clone(&writer_failed));
 
-    // Collect per-device counters from reader threads
     let mut per_device_counters = Vec::new();
     for handle in handles {
         if let Ok(reader) = handle.join() {
@@ -234,7 +233,6 @@ pub fn run_record(args: RecordArgs) -> Result<(), RecordError> {
         }
     }
 
-    // Write host loss records for devices with nonzero counters
     let interval_start_ns = clock.start_mono_ns();
     let interval_end_ns = clock.host_recv_ns()?;
     for (device_index, reader_counters) in per_device_counters.iter().enumerate() {

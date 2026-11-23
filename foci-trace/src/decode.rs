@@ -39,10 +39,8 @@ pub fn run_decode<R: Read + 'static, W: Write>(
         other => DecodeError::Capture(other),
     })?;
 
-    // Write schema line
     writeln!(output, "{}", json!({"t": "schema", "schema": 1}))?;
 
-    // Write header line
     writeln!(
         output,
         "{}",
@@ -54,7 +52,6 @@ pub fn run_decode<R: Read + 'static, W: Write>(
         })
     )?;
 
-    // Process records
     for record in reader.records() {
         let record = record?;
 
@@ -140,7 +137,6 @@ pub fn run_decode<R: Read + 'static, W: Write>(
         }
     }
 
-    // Write truncated line if needed
     if reader.truncated_tail_bytes() > 0 {
         writeln!(
             output,
@@ -165,25 +161,21 @@ struct DeviceTable {
 fn decode_device_table(payload: &[u8]) -> DeviceTable {
     let mut offset = 0;
 
-    // Read usb_path
     let usb_path_len = u16::from_le_bytes(payload[offset..offset + 2].try_into().unwrap()) as usize;
     offset += 2;
     let usb_path = String::from_utf8_lossy(&payload[offset..offset + usb_path_len]).to_string();
     offset += usb_path_len;
 
-    // Read product
     let product_len = u16::from_le_bytes(payload[offset..offset + 2].try_into().unwrap()) as usize;
     offset += 2;
     let product = String::from_utf8_lossy(&payload[offset..offset + product_len]).to_string();
     offset += product_len;
 
-    // Read serial
     let serial_len = u16::from_le_bytes(payload[offset..offset + 2].try_into().unwrap()) as usize;
     offset += 2;
     let serial = String::from_utf8_lossy(&payload[offset..offset + serial_len]).to_string();
     offset += serial_len;
 
-    // Read metadata
     let metadata_len = u32::from_le_bytes(payload[offset..offset + 4].try_into().unwrap()) as usize;
     offset += 4;
     let metadata_hex = hex::encode(&payload[offset..offset + metadata_len]);

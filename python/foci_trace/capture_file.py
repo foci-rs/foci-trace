@@ -211,7 +211,6 @@ def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
     """
     from .protocol import Frame, FrameHeader
 
-    # Find the binary
     binary_path = os.environ.get("FOCI_TRACE_BIN")
     if binary_path is None:
         binary_path = shutil.which("foci-trace")
@@ -220,17 +219,13 @@ def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
             "foci-trace binary not found. Set FOCI_TRACE_BIN or add foci-trace to PATH."
         )
 
-    # Determine input mode
     if isinstance(source, (str, os.PathLike)):
-        # Path mode: pass path as argument
         args = [binary_path, "decode", "--jsonl", str(source)]
         stdin_data = None
     else:
-        # BinaryIO mode: read all data and pass via stdin
         stdin_data = source.read()
         args = [binary_path, "decode", "--jsonl", "-"]
 
-    # Run the subprocess
     try:
         process = subprocess.Popen(
             args,
@@ -242,12 +237,10 @@ def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
     except FileNotFoundError as e:
         raise RuntimeError(f"Failed to execute {binary_path}: {e}") from e
 
-    # Write stdin if needed
     if stdin_data is not None:
         process.stdin.write(stdin_data)
         process.stdin.close()
 
-    # Stream output lines
     for line in process.stdout:
         line = line.decode("utf-8").strip()
         if not line:
@@ -261,11 +254,9 @@ def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
         t = obj.get("t")
 
         if t in ("schema", "header"):
-            # Skip metadata lines
             continue
 
         if t == "device":
-            # Yield device table info
             device_index = obj["device"]
             yield CaptureFrame(
                 device_index=device_index,
@@ -280,11 +271,9 @@ def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
             continue
 
         if t == "frame":
-            # Reconstruct Frame from JSON
             device_index = obj["device"]
             host_recv_ns = obj["host_ns"]
 
-            # Build FrameHeader from flattened fields
             header = FrameHeader(
                 protocol_version=obj["protocol_version"],
                 header_len=obj["header_len"],
@@ -346,7 +335,6 @@ def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
             continue
 
         if t == "truncated":
-            # Yield truncation marker with byte count
             tail_bytes = obj.get("tail_bytes", 0)
             yield CaptureFrame(
                 device_index=0,  # Not associated with a specific device
@@ -360,13 +348,11 @@ def iter_frames(source: str | os.PathLike | BinaryIO) -> Iterator[CaptureFrame]:
 
         # host_loss or other unknown record types: skip
 
-    # Wait for process to complete
     process.stdout.close()
     return_code = process.wait()
 
     if return_code != 0:
         stderr = process.stderr.read().decode("utf-8").strip()
-        # Check for empty capture
         if "empty capture" in stderr:
             raise RuntimeError("empty capture")
         raise RuntimeError(f"foci-trace decode failed (exit {return_code}): {stderr}")
