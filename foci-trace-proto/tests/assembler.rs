@@ -77,3 +77,18 @@ fn header_len_is_parsed() {
 
     assert_eq!(header.header_len, 32);
 }
+
+#[test]
+fn bad_header_after_magic_resyncs_one_byte() {
+    let mut packet = b"FTRC".to_vec();
+    packet.push(2);
+    packet.push(99);
+    packet.extend_from_slice(&frame(7, b"ok"));
+    let mut assembler = FrameAssembler::new();
+
+    let frames = assembler.push(&packet).unwrap();
+
+    assert_eq!(frames.len(), 1);
+    assert_eq!(FrameHeader::parse(&frames[0]).unwrap().sequence, 7);
+    assert!(assembler.take_discarded_bytes() > 0);
+}

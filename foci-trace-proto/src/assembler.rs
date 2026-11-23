@@ -20,8 +20,7 @@ impl FrameAssembler {
 
     /// Push new data into the assembler and extract complete frames.
     ///
-    /// Returns all complete frames found in the buffer. Partial frames remain buffered. Returns an
-    /// error if a frame header is malformed.
+    /// Returns all complete frames found in the buffer. Partial frames remain buffered.
     pub fn push(&mut self, data: &[u8]) -> Result<Vec<Bytes>, ProtocolError> {
         self.buffer.extend_from_slice(data);
         let mut frames = Vec::new();
@@ -32,7 +31,14 @@ impl FrameAssembler {
                 break;
             }
 
-            let header = FrameHeader::parse(&self.buffer[..FRAME_HEADER_LEN])?;
+            let header = match FrameHeader::parse(&self.buffer[..FRAME_HEADER_LEN]) {
+                Ok(header) => header,
+                Err(_) => {
+                    self.buffer.advance(1);
+                    self.discarded_bytes = self.discarded_bytes.saturating_add(1);
+                    continue;
+                }
+            };
             let frame_len = header.frame_len();
             if self.buffer.len() < frame_len {
                 break;
