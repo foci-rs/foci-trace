@@ -389,6 +389,7 @@ fn read_device_loop(
             Err(err) if err.kind() == io::ErrorKind::TimedOut => continue,
             Err(_) => {
                 counters.io_errors += 1;
+                assembler.clear();
                 continue;
             }
         };
