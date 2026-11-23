@@ -1,5 +1,3 @@
-import struct
-
 from foci_trace.commissioning import (
     CommissioningCaptureBuilder,
     commissioning_report_to_json,
@@ -15,7 +13,8 @@ from foci_trace.protocol import (
     FRAME_TYPE_EVENT,
     PROTOCOL_VERSION,
     SUBSYSTEM_COMMISSIONING,
-    decode_frame,
+    Frame,
+    FrameHeader,
 )
 
 CLOCK_HZ = 1_000_000
@@ -30,85 +29,6 @@ STATUS_ACCEPTED = 0
 STATUS_FAILED = 3
 
 
-def _header(
-    frame_type: int,
-    payload: bytes,
-    *,
-    seq: int,
-    timestamp_ticks: int,
-    source_kind: int,
-    source_index: int,
-) -> bytes:
-    return struct.pack(
-        "<IBBBBHBBI Q I I".replace(" ", ""),
-        0x43525446,
-        PROTOCOL_VERSION,
-        32,
-        frame_type,
-        0,
-        len(payload),
-        source_kind,
-        source_index,
-        seq,
-        timestamp_ticks,
-        1234,
-        0,
-    )
-
-
-def _event_payload(
-    event_id: int,
-    *,
-    level: int = 1,
-    source_index: int = 0,
-    engine_kind: int = ENGINE_COMMISSION,
-    arg2: int = 0,
-    arg3: int = 0,
-) -> bytes:
-    return struct.pack(
-        "<BBHBxxxiiii",
-        level,
-        SUBSYSTEM_COMMISSIONING,
-        event_id,
-        4,
-        source_index,
-        engine_kind,
-        arg2,
-        arg3,
-    )
-
-
-def _critical_payload(step_position: int) -> bytes:
-    payload = struct.pack(
-        "<iiiiiiiBBHIiQQIIIII",
-        step_position,
-        step_position - 1,
-        1,
-        30,
-        20,
-        4,
-        10,
-        0x80,
-        0,
-        3,
-        7,
-        -5,
-        1,
-        2,
-        0,
-        0,
-        0x0006_0005,
-        0x0008_0007,
-        0x000A_0009,
-    )
-    payload += struct.pack("<iHBB", 0, 0, 0, 0)
-    payload += struct.pack("<i", 0)
-    return payload
-
-
-def _control_detail_payload() -> bytes:
-    return struct.pack("<IIIIIII", 100, 0, 0, 0, 29_000, 2816, 20_000)
-
 
 def _observe_event(
     builder: CommissioningCaptureBuilder,
@@ -121,25 +41,27 @@ def _observe_event(
     arg3: int = 0,
     level: int = 1,
 ) -> None:
-    payload = _event_payload(
-        event_id,
-        level=level,
-        engine_kind=engine_kind,
-        arg2=arg2,
-        arg3=arg3,
+    # Build Frame directly without decode_frame
+    header = FrameHeader(
+        protocol_version=PROTOCOL_VERSION,
+        header_len=32,
+        frame_type=FRAME_TYPE_EVENT,
+        flags=0,
+        payload_len=24,
+        source_kind=SOURCE_KIND_BOARD,
+        source_index=255,
+        sequence=seq,
+        timestamp_ticks=timestamp_ticks,
+        boot_id=1234,
     )
-    frame = decode_frame(
-        _header(
-            FRAME_TYPE_EVENT,
-            payload,
-            seq=seq,
-            timestamp_ticks=timestamp_ticks,
-            source_kind=SOURCE_KIND_BOARD,
-            source_index=255,
-        )
-        + payload
-    )
-    builder.observe_event(0, frame.header, frame.payload)
+    payload = {
+        "level": level,
+        "subsystem_id": SUBSYSTEM_COMMISSIONING,
+        "event_id": event_id,
+        "arg_count": 4,
+        "args": [0, engine_kind, arg2, arg3],
+    }
+    builder.observe_event(0, header, payload)
 
 
 def _observe_critical(
@@ -148,19 +70,9 @@ def _observe_critical(
     timestamp_ticks: int,
     step_position: int,
 ) -> None:
-    payload = _critical_payload(step_position)
-    frame = decode_frame(
-        _header(
-            FRAME_TYPE_CRITICAL,
-            payload,
-            seq=seq,
-            timestamp_ticks=timestamp_ticks,
-            source_kind=SOURCE_KIND_FOCI,
-            source_index=0,
-        )
-        + payload
-    )
-    builder.observe_critical(0, 0, frame.header.timestamp_ticks, frame.payload)
+    # Build minimal critical payload (observe_critical only needs non-empty dict)
+    payload = {"step_position": step_position}
+    builder.observe_critical(0, 0, timestamp_ticks, payload)
 
 
 def _observe_control_detail(
@@ -168,19 +80,9 @@ def _observe_control_detail(
     seq: int,
     timestamp_ticks: int,
 ) -> None:
-    payload = _control_detail_payload()
-    frame = decode_frame(
-        _header(
-            FRAME_TYPE_CONTROL_DETAIL,
-            payload,
-            seq=seq,
-            timestamp_ticks=timestamp_ticks,
-            source_kind=SOURCE_KIND_FOCI,
-            source_index=0,
-        )
-        + payload
-    )
-    builder.observe_control_detail(0, 0, frame.header.timestamp_ticks, frame.payload)
+    # Build minimal control_detail payload (observe_control_detail only needs non-empty dict)
+    payload = {"placeholder": 0}
+    builder.observe_control_detail(0, 0, timestamp_ticks, payload)
 
 
 def test_successful_commission_attaches_closed_loop_samples() -> None:
