@@ -1,0 +1,12 @@
+[package]
+name = "foci-trace-usb"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "USB device discovery for FOCI trace-enabled devices"
+
+[dependencies]
+nusb = "0.2"
+thiserror = "2"

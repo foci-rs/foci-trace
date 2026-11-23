@@ -217,8 +217,8 @@ dependencies = [
  "crossbeam-channel",
  "foci-trace-capture",
  "foci-trace-proto",
+ "foci-trace-usb",
  "libc",
- "nusb",
  "tempfile",
  "thiserror",
 ]
@@ -237,6 +237,14 @@ name = "foci-trace-proto"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "thiserror",
+]
+
+[[package]]
+name = "foci-trace-usb"
+version = "0.1.0"
+dependencies = [
+ "nusb",
  "thiserror",
 ]
 

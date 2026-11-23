@@ -17,8 +17,8 @@ clap = { version = "4", features = ["derive"] }
 crossbeam-channel = "0.5"
 foci-trace-capture = { path = "../foci-trace-capture" }
 foci-trace-proto = { path = "../foci-trace-proto" }
+foci-trace-usb = { path = "../foci-trace-usb" }
 libc = "0.2"
-nusb = "0.2"
 thiserror = "2"
 
 [dev-dependencies]
