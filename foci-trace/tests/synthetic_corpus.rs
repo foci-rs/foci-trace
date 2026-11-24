@@ -4,10 +4,10 @@
 //! the committed `.cap` file, so the corpus cannot drift from its generator. Set
 //! `FOCI_REGENERATE_SYNTHETIC=1` to rewrite the files.
 
-#![allow(dead_code)]
-
 #[path = "synthetic_corpus/scenario.rs"]
 mod scenario;
+#[path = "synthetic_corpus/scenarios_motion.rs"]
+mod scenarios_motion;
 #[path = "synthetic_corpus/scenarios_stream.rs"]
 mod scenarios_stream;
 #[path = "synthetic_corpus/stream.rs"]
@@ -27,7 +27,24 @@ fn corpus_dir() -> PathBuf {
 }
 
 fn scenarios() -> Vec<Scenario> {
-    let mut all = scenarios_stream::continuity_scenarios();
+    let mut all = Vec::new();
+    all.extend(scenarios_motion::marker_scenarios());
+    all.extend(scenarios_motion::all_types_scenarios());
+    all.push(scenarios_motion::no_velocity());
+    all.push(scenarios_motion::two_source());
+    all.push(scenarios_motion::corexy_pair(
+        "synth-corexy-pair",
+        "SN-PLUS",
+        "SN-MINUS",
+    ));
+    all.push(scenarios_motion::corexy_pair(
+        "synth-selector-ambiguous",
+        "SN-DUP",
+        "SN-DUP",
+    ));
+    all.push(scenarios_motion::tracking_skips());
+    all.extend(scenarios_motion::budget_scenarios());
+    all.extend(scenarios_stream::continuity_scenarios());
     all.push(scenarios_stream::decode_errors());
     all.push(scenarios_stream::mixed_v19_v20());
     all.push(scenarios_stream::commissioning_partial_loss());
