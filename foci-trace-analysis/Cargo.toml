@@ -21,3 +21,7 @@ required-features = ["test-support"]
 [[test]]
 name = "ingest"
 required-features = ["test-support"]
+
+[[test]]
+name = "segment"
+required-features = ["test-support"]

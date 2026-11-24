@@ -51,6 +51,13 @@ const PORTED_SECTIONS: &[&str] = &[
     "report.devices[].voltage_limited_samples",
     "report.devices[].ranges.*",
     "report.devices[].decode_errors",
+    "report.devices[].motion_segments[].segment_index",
+    "report.devices[].motion_segments[].source_key",
+    "report.devices[].motion_segments[].start_s",
+    "report.devices[].motion_segments[].duration_s",
+    "report.devices[].motion_segments[].step_delta",
+    "report.devices[].motion_segments[].critical_samples",
+    "report.devices[].motion_segments[].control_detail_samples",
 ];
 
 /// Hand-written expectation pointers the Rust report already answers.

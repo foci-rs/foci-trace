@@ -43,6 +43,21 @@ fn device_shape(device: &DeviceReport) -> Value {
         .iter()
         .map(|(kind, index)| json!([kind, index]))
         .collect();
+    let motion_segments: Vec<Value> = device
+        .motion_segments
+        .iter()
+        .map(|segment| {
+            json!({
+                "segment_index": segment.segment_index,
+                "source_key": [segment.source_key.0, segment.source_key.1],
+                "start_s": float(segment.start_s),
+                "duration_s": float(segment.duration_s),
+                "step_delta": segment.step_delta,
+                "critical_samples": segment.critical_samples,
+                "control_detail_samples": segment.control_detail_samples,
+            })
+        })
+        .collect();
     json!({
         "device_index": device.device_index,
         "usb_path": device.usb_path,
@@ -60,6 +75,7 @@ fn device_shape(device: &DeviceReport) -> Value {
         "steady_samples": device.steady_samples,
         "voltage_limited_samples": device.voltage_limited_samples,
         "ranges": ranges,
+        "motion_segments": motion_segments,
         "decode_errors": device.decode_errors,
     })
 }
