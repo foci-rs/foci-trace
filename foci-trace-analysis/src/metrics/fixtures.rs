@@ -1,6 +1,6 @@
 //! Observation builders for the metric unit tests.
 
-use crate::ingest::traces::{CriticalObs, SourceKey};
+use crate::ingest::traces::{ControlDetailObs, CriticalObs, CurrentPathObs, SourceKey};
 
 const SOURCE: SourceKey = SourceKey { kind: 1, index: 0 };
 
@@ -27,5 +27,37 @@ pub fn critical_at(ticks: u64) -> CriticalObs {
         velocity_error: 0,
         cached_velocity_offset: 0,
         cached_velocity_clamped: false,
+    }
+}
+
+/// A control detail at `ticks` with the given command and limits.
+pub fn detail_at(
+    ticks: u64,
+    torque_command: i32,
+    voltage_limit: i32,
+    torque_limit: i32,
+) -> ControlDetailObs {
+    ControlDetailObs {
+        timestamp_ticks: ticks,
+        source_key: SOURCE,
+        torque_command,
+        velocity_pidin_target: 0,
+        velocity_pidout_target: 0,
+        voltage_limit,
+        torque_limit,
+    }
+}
+
+/// A current-path observation at `ticks` with the given q current and raw channel-0 ADC.
+pub fn path_at(ticks: u64, foc_iq: i16, adc_i0_raw: u16) -> CurrentPathObs {
+    CurrentPathObs {
+        timestamp_ticks: ticks,
+        source_key: SOURCE,
+        foc_iq,
+        foc_id: 0,
+        foc_iux: 0,
+        foc_iwy: 0,
+        adc_i0_raw,
+        adc_i1_raw: 0,
     }
 }
