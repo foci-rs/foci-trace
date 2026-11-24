@@ -2,6 +2,9 @@
 
 use std::collections::BTreeMap;
 
+use crate::phase::bounds::BoundaryDecision;
+use crate::phase::{BoundarySource, PhaseName, PostDiscriminator};
+
 /// Host-side loss totals for one device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct HostLossReport {
@@ -46,7 +49,80 @@ pub struct CurrentAuthority {
     pub adc_i1_delta_range: Option<(i64, i64)>,
 }
 
-/// One motion segment with its metrics; phase reports are built by the phase stage.
+/// Phase-focused summary of one time bucket of a motion segment.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PhaseReport {
+    /// Which bucket this is.
+    pub name: PhaseName,
+    /// Critical samples in the bucket.
+    pub critical_samples: usize,
+    /// Root-mean-square fitted error in steps.
+    pub fitted_error_rms_steps: f64,
+    /// Peak fitted error in steps.
+    pub fitted_error_peak_steps: f64,
+    /// Median signed fitted error in steps.
+    pub fitted_error_median_steps: f64,
+    /// Signed fitted error of the last sample in steps.
+    pub fitted_error_final_steps: f64,
+    /// Range of the actual torque.
+    pub actual_torque_range: (i64, i64),
+    /// Range of the torque target.
+    pub torque_target_range: (i64, i64),
+    /// Median `|actual| / |target|` over samples with a real target, rounded to three places.
+    pub actual_to_target_abs_median: Option<f64>,
+    /// Median `|uq limited| / voltage limit`, rounded to three places.
+    pub uq_to_limit_abs_median: Option<f64>,
+    /// Peak `|uq limited| / voltage limit`.
+    pub uq_to_limit_abs_peak: Option<f64>,
+    /// Samples with the limited q voltage at 98 percent of the voltage limit or more.
+    pub voltage_rail_samples: usize,
+    /// Range of the accel feedforward offset.
+    pub accel_feedforward_offset_range: (i64, i64),
+    /// Samples with a non-zero accel feedforward offset.
+    pub accel_feedforward_nonzero_samples: usize,
+    /// Comparable samples where the offset and the torque target share a sign.
+    pub accel_feedforward_sign_agreement_samples: usize,
+    /// Samples where both the offset and the torque target are non-zero.
+    pub accel_feedforward_sign_comparable_samples: usize,
+    /// Range of the cached velocity feedforward offset.
+    pub velocity_feedforward_offset_range: (i64, i64),
+    /// Samples with a non-zero velocity feedforward offset.
+    pub velocity_feedforward_nonzero_samples: usize,
+    /// Comparable samples where the offset and the target velocity share a sign.
+    pub velocity_feedforward_sign_agreement_samples: usize,
+    /// Samples where both the offset and the target velocity are non-zero.
+    pub velocity_feedforward_sign_comparable_samples: usize,
+    /// Samples whose cached velocity feedforward was clamped.
+    pub velocity_ff_clamp_engaged_samples: usize,
+    /// Range of the target velocity.
+    pub target_velocity_range: (i64, i64),
+    /// Range of the actual velocity; `None` without velocity tracking.
+    pub velocity_actual_range: Option<(i64, i64)>,
+    /// Range of the effective velocity target; `None` without velocity tracking.
+    pub velocity_effective_target_range: Option<(i64, i64)>,
+    /// Root-mean-square velocity error; `None` without velocity tracking.
+    pub velocity_error_rms: Option<f64>,
+    /// Peak velocity error; `None` without velocity tracking.
+    pub velocity_error_peak: Option<f64>,
+    /// Median `|actual| / |effective target|`, rounded to three places.
+    pub velocity_actual_to_effective_target_abs_median: Option<f64>,
+    /// Range of the velocity PID input target; `None` without velocity tracking or details.
+    pub velocity_pidin_target_range: Option<(i64, i64)>,
+    /// Range of the velocity PID output target; `None` without velocity tracking or details.
+    pub velocity_pidout_target_range: Option<(i64, i64)>,
+    /// Median `|iq| / |actual torque|`, rounded to three places.
+    pub iq_to_actual_abs_median: Option<f64>,
+    /// Range of the limited q voltage.
+    pub uq_limited_range: (i64, i64),
+    /// Loop state after the move; only the post window has one.
+    pub post_discriminator: Option<PostDiscriminator>,
+    /// True when degraded kinematic bounds were replaced by fixed edge windows.
+    pub kinematic_fallback: bool,
+    /// Where the bucket's bounds came from.
+    pub phase_boundary_source: BoundarySource,
+}
+
+/// One motion segment with its metrics and phase reports.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SegmentReport {
     /// Position of the segment across all boots of the device, in report order.
@@ -109,6 +185,10 @@ pub struct SegmentReport {
     pub accel_feedforward_gain_range: (i64, i64),
     /// Union of the accel feedforward flag bits.
     pub accel_feedforward_flags: u8,
+    /// Phase reports; empty when the segment has no fit.
+    pub phase_reports: Vec<PhaseReport>,
+    /// How the marker-based phase bounds were decided; `None` when no phase split ran.
+    pub boundary_decision: Option<BoundaryDecision>,
 }
 
 /// Per-device results; segment and phase fields arrive with the stages that fill them.

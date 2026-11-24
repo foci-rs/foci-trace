@@ -1,8 +1,10 @@
 //! Phase splitting of motion segments: where the cruise plateau starts and ends.
 
 pub mod bounds;
+pub mod report;
 pub mod split;
 
+pub use report::{PhaseContext, PhaseOutcome, phase_reports};
 pub use split::SegmentSamples;
 
 /// Firmware phase-class wire values, ordered by progression through a stroke.

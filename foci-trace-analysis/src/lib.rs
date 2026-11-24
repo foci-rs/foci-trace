@@ -17,8 +17,8 @@ pub use config::{Config, CorexySelectors};
 pub use error::AnalysisError;
 pub use input::CaptureEvent;
 pub use report::{
-    CommissioningReport, ContourSegment, CurrentAuthority, DeviceReport, HostLossReport, Report,
-    SegmentReport, TrackingLagReport,
+    CommissioningReport, ContourSegment, CurrentAuthority, DeviceReport, HostLossReport,
+    PhaseReport, Report, SegmentReport, TrackingLagReport,
 };
 
 /// Oldest firmware protocol version the analysis accepts.

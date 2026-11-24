@@ -1,7 +1,6 @@
 //! Per-segment metrics: fitted error, trace gaps, current authority and feedforward.
 //!
-//! Ports the segment-level part of `_finalize_motion_segments`; phase reports are built by the
-//! phase stage.
+//! Ports `_finalize_motion_segments`; the phase reports come from the phase stage.
 
 pub mod current_authority;
 pub mod feedforward;
@@ -14,6 +13,8 @@ mod fixtures;
 use crate::config::Config;
 use crate::ingest::device::DeviceTrace;
 use crate::ingest::traces::{ControlDetailObs, CriticalObs, CurrentPathObs};
+use crate::phase::report::velocity_tracking_available;
+use crate::phase::{self, PhaseContext, SegmentSamples};
 use crate::report::SegmentReport;
 use crate::segment::{MotionGroup, device_motion_groups, device_segments, source_samples};
 use crate::stats::min_max;
@@ -63,6 +64,20 @@ fn segment_metrics(
     let voltage_limit = current_authority::voltage_limit_with_fallback(&details, samples);
     let saturation = current_authority::command_saturation(samples, &details);
     let accel = feedforward::accel_summary(samples);
+    let outcome = phase::phase_reports(
+        SegmentSamples {
+            segment: samples,
+            observations: &all_samples,
+        },
+        boot,
+        fit_error::fit_segment(samples).as_ref(),
+        &PhaseContext {
+            clock_hz: device.clock_hz,
+            voltage_limit,
+            next_segment_start_tick: group.next_start_tick,
+            velocity_tracking_available: velocity_tracking_available(samples, &details),
+        },
+    );
     let segment_range =
         |value: fn(&CriticalObs) -> i64| range_of(samples, value).expect("segment has samples");
     SegmentReport {
@@ -93,6 +108,8 @@ fn segment_metrics(
         accel_feedforward_offset_range: accel.offset_range,
         accel_feedforward_gain_range: accel.gain_range,
         accel_feedforward_flags: accel.flags,
+        phase_reports: outcome.reports,
+        boundary_decision: outcome.boundary_decision,
         ..base
     }
 }

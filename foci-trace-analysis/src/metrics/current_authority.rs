@@ -52,7 +52,7 @@ pub fn voltage_rail_samples(samples: &[&CriticalObs], voltage_limit: i32) -> usi
 }
 
 /// The critical sample closest in time to `ticks`; the first one wins a tie.
-fn nearest_critical<'a>(samples: &[&'a CriticalObs], ticks: u64) -> &'a CriticalObs {
+pub(crate) fn nearest_critical<'a>(samples: &[&'a CriticalObs], ticks: u64) -> &'a CriticalObs {
     samples
         .iter()
         .min_by_key(|s| s.timestamp_ticks.abs_diff(ticks))
