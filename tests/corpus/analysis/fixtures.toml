@@ -565,7 +565,7 @@ covers = [
     "velocity_tracking_present",
 ]
 
-# sequence wraps at 2^32 without a gap (Python and the new rule agree: no missing frames).
+# Sequence runs 0xFFFFFFFC..0xFFFFFFFF, 0, 1 with no missing frames (Python and the new rule agree).
 [[fixture]]
 name = "synth-seq-wrap"
 capture = "synthetic/synth-seq-wrap.cap"

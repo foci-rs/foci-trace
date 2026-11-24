@@ -6,7 +6,7 @@
  },
  "provenance": {
   "capture": "synth-seq-wrap.cap",
-  "capture_sha256": "857a03bc8da2d330258451274fadfe4efe1717bad3784287e638245de415eeed",
+  "capture_sha256": "8d681da7151df9f066ce06684aa29da4b46f1bf3b80af1d889a16306bc9ddfc1",
   "config": {
    "corexy_minus": null,
    "corexy_plus": null,
@@ -15,13 +15,13 @@
    "motion_min_steps": 100,
    "steady_after_s": 0.0
   },
-  "decoder_commit": "48ed6ec38634be4238004434cdecb9052d93faf3",
+  "decoder_commit": "64ca4fe40c8f3457d300500271d5528a14abbc33",
   "decoder_sha256": "b87aa7e95c4f15688ac6781cab56da743398c6a22bee379304b3799f56b97185",
   "expect": "report",
   "invocation": [
    "dump_reference.py",
    "synthetic/synth-seq-wrap.cap",
-   "/tmp/synth_out/synth-seq-wrap.json",
+   "synthetic/synth-seq-wrap.json",
    "--fixture",
    "synth-seq-wrap"
   ],
@@ -50,7 +50,7 @@
      "5": 1
     },
     "metadata_serial": "SN-WRAP",
-    "missing_frames": 4294967292,
+    "missing_frames": 0,
     "motion_segments": [],
     "multiple_motion_sources": false,
     "product": "FOCI OpenFFBoard",
@@ -108,9 +108,7 @@
       2
      ]
     },
-    "sequence_gaps": {
-     "4294967292": 1
-    },
+    "sequence_gaps": {},
     "serial": "SN-WRAP",
     "source_labels": [
      "board=board",
