@@ -4,6 +4,7 @@ pub mod config;
 pub mod error;
 pub mod ingest;
 pub mod input;
+pub mod metrics;
 pub mod report;
 pub mod segment;
 pub mod stats;
@@ -15,8 +16,8 @@ pub use config::{Config, CorexySelectors};
 pub use error::AnalysisError;
 pub use input::CaptureEvent;
 pub use report::{
-    CommissioningReport, ContourSegment, DeviceReport, HostLossReport, Report, SegmentReport,
-    TrackingLagReport,
+    CommissioningReport, ContourSegment, CurrentAuthority, DeviceReport, HostLossReport, Report,
+    SegmentReport, TrackingLagReport,
 };
 
 /// Oldest firmware protocol version the analysis accepts.

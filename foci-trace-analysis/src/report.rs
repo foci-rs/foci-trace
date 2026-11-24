@@ -13,7 +13,40 @@ pub struct HostLossReport {
     pub usb_errors: u64,
 }
 
-/// One motion segment; the per-segment metrics arrive with the metrics stage.
+/// Near-limit current authority of one motion segment.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CurrentAuthority {
+    /// Samples whose torque target is at least 80 percent of the torque limit.
+    pub near_limit_samples: usize,
+    /// Near-limit samples as a fraction of the segment's critical samples.
+    pub near_limit_sample_coverage: f64,
+    /// Seconds spanned by the longest run of consecutive near-limit samples.
+    pub near_limit_longest_run_s: f64,
+    /// Near-limit samples where actual and target torque share a sign (or are both zero).
+    pub sign_agreement_samples: usize,
+    /// Median `|actual| / |command|`, rounded to three places.
+    pub actual_to_command_abs_median: Option<f64>,
+    /// Median `|target| / |command|`, rounded to three places.
+    pub target_to_command_abs_median: Option<f64>,
+    /// Median `|actual| / |target|`, rounded to three places.
+    pub actual_to_target_abs_median: Option<f64>,
+    /// Median `|iq| / |actual torque|` over paired current-path frames, rounded to three places.
+    pub iq_to_actual_abs_median: Option<f64>,
+    /// Range of the limited q voltage.
+    pub uq_limited_range: (i64, i64),
+    /// Range of requested minus limited q voltage.
+    pub uq_delta_range: (i64, i64),
+    /// Median `|uq limited| / voltage limit`, rounded to three places.
+    pub uq_to_limit_abs_median: Option<f64>,
+    /// Near-limit samples with the q voltage at 98 percent of the voltage limit or more.
+    pub voltage_rail_samples: usize,
+    /// Range of channel-0 ADC deltas from the segment median.
+    pub adc_i0_delta_range: Option<(i64, i64)>,
+    /// Range of channel-1 ADC deltas from the segment median.
+    pub adc_i1_delta_range: Option<(i64, i64)>,
+}
+
+/// One motion segment with its metrics; phase reports are built by the phase stage.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SegmentReport {
     /// Position of the segment across all boots of the device, in report order.
@@ -30,6 +63,52 @@ pub struct SegmentReport {
     pub critical_samples: usize,
     /// Control-detail frames from the segment's source within its tick span.
     pub control_detail_samples: usize,
+    /// Largest gap between critical samples, in seconds; zero for a single sample.
+    pub critical_max_gap_s: f64,
+    /// Largest gap between control-detail frames, when there are at least two.
+    pub control_detail_max_gap_s: Option<f64>,
+    /// Largest gap between current-path frames, when there are at least two.
+    pub current_path_max_gap_s: Option<f64>,
+    /// True when any stream's largest gap exceeds its threshold.
+    pub trace_gap_suspect: bool,
+    /// Root-mean-square fitted position error in steps.
+    pub fitted_error_rms_steps: f64,
+    /// Peak fitted position error in steps.
+    pub fitted_error_peak_steps: f64,
+    /// Range of the actual torque.
+    pub actual_torque_range: (i64, i64),
+    /// Range of the torque target.
+    pub torque_target_range: (i64, i64),
+    /// Range of the limited q voltage.
+    pub uq_limited_range: (i64, i64),
+    /// Samples with the limited q voltage at 98 percent of the voltage limit or more.
+    pub voltage_rail_samples: usize,
+    /// Range of the torque command; `None` without control-detail frames.
+    pub torque_command_range: Option<(i64, i64)>,
+    /// Control-detail frames with the command at 98 percent of the torque limit or more.
+    pub torque_command_saturated_samples: usize,
+    /// Median `|actual| / |command|` over saturated frames, unrounded.
+    pub actual_to_command_abs_median: Option<f64>,
+    /// Range of the q current from current-path frames.
+    pub foc_iq_range: Option<(i64, i64)>,
+    /// Range of the d current from current-path frames.
+    pub foc_id_range: Option<(i64, i64)>,
+    /// Range of the phase U current from current-path frames.
+    pub foc_iux_range: Option<(i64, i64)>,
+    /// Range of the phase W current from current-path frames.
+    pub foc_iwy_range: Option<(i64, i64)>,
+    /// Range of the raw channel-0 ADC from current-path frames.
+    pub adc_i0_raw_range: Option<(i64, i64)>,
+    /// Range of the raw channel-1 ADC from current-path frames.
+    pub adc_i1_raw_range: Option<(i64, i64)>,
+    /// Near-limit current authority, when the segment has a torque limit and near-limit samples.
+    pub current_authority: Option<CurrentAuthority>,
+    /// Range of the cached accel feedforward torque offset.
+    pub accel_feedforward_offset_range: (i64, i64),
+    /// Range of the accel feedforward gain in permille.
+    pub accel_feedforward_gain_range: (i64, i64),
+    /// Union of the accel feedforward flag bits.
+    pub accel_feedforward_flags: u8,
 }
 
 /// Per-device results; segment and phase fields arrive with the stages that fill them.

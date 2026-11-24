@@ -187,6 +187,7 @@ pub fn device_segments(device: &DeviceTrace, config: &Config) -> Vec<SegmentRepo
                 step_delta: i64::from(last.step_position) - i64::from(first.step_position),
                 critical_samples: segment.len(),
                 control_detail_samples: details,
+                ..SegmentReport::default()
             }
         })
         .collect()
