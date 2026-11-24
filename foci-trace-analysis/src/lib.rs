@@ -6,6 +6,9 @@ pub mod input;
 pub mod report;
 pub mod stats;
 
+#[cfg(feature = "test-support")]
+pub mod test_support;
+
 pub use config::{Config, CorexySelectors};
 pub use error::AnalysisError;
 pub use input::CaptureEvent;
