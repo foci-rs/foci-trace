@@ -29,3 +29,4 @@ thiserror = "2"
 assert_cmd = "2"
 foci-trace-analysis = { path = "../foci-trace-analysis", features = ["test-support"] }
 tempfile = "3"
+toml = "0.8"
