@@ -132,6 +132,40 @@ const PORTED_SECTIONS: &[&str] = &[
     "report.devices[].motion_segments[].phase_reports[].phase_boundary_source",
     "report.devices[].motion_segments[].boundary_decision",
     "report.devices[].motion_segments[].event_log_lossless",
+    "report.commissioning",
+    "report.commissioning.runs[]",
+    "report.commissioning.runs[].device_index",
+    "report.commissioning.runs[].source_index",
+    "report.commissioning.runs[].engine_kind",
+    "report.commissioning.runs[].engine_kind_name",
+    "report.commissioning.runs[].engine_seq",
+    "report.commissioning.runs[].start_ticks",
+    "report.commissioning.runs[].terminal_ticks",
+    "report.commissioning.runs[].result_code",
+    "report.commissioning.runs[].result",
+    "report.commissioning.runs[].events[]",
+    "report.commissioning.runs[].events[].device_index",
+    "report.commissioning.runs[].events[].timestamp_ticks",
+    "report.commissioning.runs[].events[].source_index",
+    "report.commissioning.runs[].events[].engine_kind",
+    "report.commissioning.runs[].events[].engine_kind_name",
+    "report.commissioning.runs[].events[].event_id",
+    "report.commissioning.runs[].events[].event_name",
+    "report.commissioning.runs[].events[].level_name",
+    "report.commissioning.runs[].events[].args",
+    "report.commissioning.runs[].phases[]",
+    "report.commissioning.runs[].phases[].phase_id",
+    "report.commissioning.runs[].phases[].phase_name",
+    "report.commissioning.runs[].phases[].phase_seq",
+    "report.commissioning.runs[].phases[].start_ticks",
+    "report.commissioning.runs[].phases[].end_ticks",
+    "report.commissioning.runs[].phases[].status_code",
+    "report.commissioning.runs[].phases[].status_name",
+    "report.commissioning.runs[].phases[].critical_samples",
+    "report.commissioning.runs[].phases[].control_detail_samples",
+    "report.commissioning.runs[].phases[].caveats",
+    "report.commissioning.runs[].caveats",
+    "report.commissioning.caveats",
     "report.corexy_plus",
     "report.corexy_minus",
     "report.contour_segments[]",
@@ -193,13 +227,14 @@ const PORTED_SECTIONS: &[&str] = &[
 ];
 
 /// Hand-written expectation pointers the Rust report already answers.
-const PORTED_EXPECTATION_PREFIXES: &[&str] = &["/devices/"];
+const PORTED_EXPECTATION_PREFIXES: &[&str] = &["/devices/", "/commissioning/"];
 
 /// Stages whose outcomes are enforced in `covers`.
 const PORTED_OUTCOME_STAGES: &[Stage] = &[
     Stage::Ingest,
     Stage::Phases,
     Stage::TrackingLag,
+    Stage::Commissioning,
     Stage::Contour,
 ];
 

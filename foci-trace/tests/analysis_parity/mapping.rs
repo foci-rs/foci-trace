@@ -3,11 +3,14 @@
 //! Only the sections that are ported so far appear; each stage task extends this together with
 //! the harness's `PORTED_SECTIONS`.
 
+use foci_trace_analysis::commissioning::{
+    CommissioningEvent, CommissioningPhaseSpan, CommissioningRun,
+};
 use foci_trace_analysis::phase::bounds::{BoundaryDecision, RejectionReason};
 use foci_trace_analysis::tracking_lag::{ChannelKey, CruiseSegment, SamplerBudget, SkippedRun};
 use foci_trace_analysis::{
-    ContourSegment, CurrentAuthority, DeviceReport, PhaseReport, Report, SegmentReport,
-    TrackingLagReport,
+    CommissioningReport, ContourSegment, CurrentAuthority, DeviceReport, PhaseReport, Report,
+    SegmentReport, TrackingLagReport,
 };
 use serde_json::{Map, Value, json};
 
@@ -288,12 +291,69 @@ fn contour_shape(segment: &ContourSegment) -> Value {
     })
 }
 
+fn commissioning_event_shape(event: &CommissioningEvent) -> Value {
+    json!({
+        "device_index": event.device_index,
+        "timestamp_ticks": event.timestamp_ticks,
+        "source_index": event.source_index,
+        "engine_kind": event.engine_kind,
+        "engine_kind_name": event.engine_kind_name,
+        "event_id": event.event_id,
+        "event_name": event.event_name,
+        "level_name": event.level_name,
+        "args": event.args,
+    })
+}
+
+fn commissioning_phase_shape(phase: &CommissioningPhaseSpan) -> Value {
+    json!({
+        "phase_id": phase.phase_id,
+        "phase_name": phase.phase_name,
+        "phase_seq": phase.phase_seq,
+        "start_ticks": phase.start_ticks,
+        "end_ticks": phase.end_ticks,
+        "status_code": phase.status_code,
+        "status_name": phase.status_name,
+        "critical_samples": phase.critical_samples,
+        "control_detail_samples": phase.control_detail_samples,
+        "caveats": phase.caveats,
+    })
+}
+
+fn commissioning_run_shape(run: &CommissioningRun) -> Value {
+    json!({
+        "device_index": run.device_index,
+        "source_index": run.source_index,
+        "engine_kind": run.engine_kind,
+        "engine_kind_name": run.engine_kind_name,
+        "engine_seq": run.engine_seq,
+        "start_ticks": run.start_ticks,
+        "terminal_ticks": run.terminal_ticks,
+        "result_code": run.result_code,
+        "result": run.result,
+        "events": run.events.iter().map(commissioning_event_shape).collect::<Vec<_>>(),
+        "phases": run.phases.iter().map(commissioning_phase_shape).collect::<Vec<_>>(),
+        "caveats": run.caveats,
+    })
+}
+
+/// The commissioning section; a capture without runs shows the empty report the Python dump has.
+fn commissioning_shape(report: Option<&CommissioningReport>) -> Value {
+    let empty = CommissioningReport::default();
+    let report = report.unwrap_or(&empty);
+    json!({
+        "runs": report.runs.iter().map(commissioning_run_shape).collect::<Vec<_>>(),
+        "caveats": report.caveats,
+    })
+}
+
 /// The Rust report in the Python dump's shape, rooted at `report`.
 pub fn to_python_shape(report: &Report) -> Value {
     let devices: Vec<Value> = report.devices.iter().map(device_shape).collect();
     json!({
         "report": {
             "devices": devices,
+            "commissioning": commissioning_shape(report.commissioning.as_ref()),
             "corexy_plus": report.corexy.as_ref().map(|corexy| corexy.plus.as_str()),
             "corexy_minus": report.corexy.as_ref().map(|corexy| corexy.minus.as_str()),
             "contour_segments": report.contour_segments.iter().map(contour_shape).collect::<Vec<_>>(),

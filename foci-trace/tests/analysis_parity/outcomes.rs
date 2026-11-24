@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
+use foci_trace_analysis::commissioning::CommissioningRun;
 use foci_trace_analysis::phase::bounds::{BoundaryDecision, RejectionReason};
 use foci_trace_analysis::tracking_lag::{SkipReason, UnbracketedReason};
 use foci_trace_analysis::{CaptureEvent, Report, SegmentReport, TrackingLagReport};
@@ -22,6 +23,9 @@ const FRAME_TYPES: &[(&str, u8)] = &[
     ("current_path", 6),
     ("control_state", 10),
 ];
+
+/// Caveat prefix the Python dump counts as a partial capture.
+const PARTIAL_CAPTURE: &str = "partial capture";
 
 /// Outcomes that are not per-frame-type.
 const FIXED_OUTCOMES: &[&str] = &[
@@ -174,6 +178,13 @@ impl<'a> RustFacts<'a> {
             })
     }
 
+    fn any_run(&self, predicate: impl Fn(&CommissioningRun) -> bool) -> bool {
+        self.report
+            .commissioning
+            .as_ref()
+            .is_some_and(|commissioning| commissioning.runs.iter().any(&predicate))
+    }
+
     fn tracking_lag(&self) -> Option<&TrackingLagReport> {
         self.report.tracking_lag.as_ref()
     }
@@ -241,6 +252,20 @@ pub fn rust_shows(outcome: &str, facts: &RustFacts) -> Option<bool> {
                 .iter()
                 .any(|device| device.decode_errors > 0),
         ),
+        "commissioning_complete" => {
+            Some(facts.any_run(|run| run.result.is_some() && run.terminal_ticks.is_some()))
+        }
+        "commissioning_partial" => Some(facts.any_run(|run| {
+            run.caveats
+                .iter()
+                .any(|caveat| caveat.starts_with(PARTIAL_CAPTURE))
+                || run.phases.iter().any(|phase| {
+                    phase
+                        .caveats
+                        .iter()
+                        .any(|caveat| caveat.starts_with(PARTIAL_CAPTURE))
+                })
+        })),
         "contour_paired" => Some(!facts.report.contour_segments.is_empty()),
         "truncated_tail" => Some(facts.report.truncated_tail_bytes > 0),
         "multi_boot" => Some(facts.multi_boot),
