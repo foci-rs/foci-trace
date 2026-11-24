@@ -1,0 +1,29 @@
+{
+ "expected_error": "selector_ambiguous",
+ "provenance": {
+  "capture": "synth-selector-ambiguous.cap",
+  "capture_sha256": "2fac86633614486893482035e75e030ce2dd257a6b486813d2ef21a603421cf9",
+  "config": {
+   "corexy_minus": "SN-DUP",
+   "corexy_plus": "SN-DUP",
+   "mm_per_rev": null,
+   "motion_gap_s": 0.08,
+   "motion_min_steps": 100,
+   "steady_after_s": 0.0
+  },
+  "decoder_commit": "48ed6ec38634be4238004434cdecb9052d93faf3",
+  "decoder_sha256": "b87aa7e95c4f15688ac6781cab56da743398c6a22bee379304b3799f56b97185",
+  "expect": {
+   "error": "selector_ambiguous"
+  },
+  "invocation": [
+   "dump_reference.py",
+   "synthetic/synth-selector-ambiguous.cap",
+   "/tmp/synth_out/synth-selector-ambiguous.json",
+   "--fixture",
+   "synth-selector-ambiguous"
+  ],
+  "python_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488"
+ },
+ "python_error": "multiple trace devices match 'SN-DUP'"
+}

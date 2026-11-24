@@ -1,0 +1,156 @@
+{
+ "outcomes": {
+  "frame_v22_critical": 6,
+  "frame_v22_metadata": 1,
+  "tracking_lag_skip_short_window": 1
+ },
+ "provenance": {
+  "capture": "synth-seq-wrap.cap",
+  "capture_sha256": "857a03bc8da2d330258451274fadfe4efe1717bad3784287e638245de415eeed",
+  "config": {
+   "corexy_minus": null,
+   "corexy_plus": null,
+   "mm_per_rev": null,
+   "motion_gap_s": 0.08,
+   "motion_min_steps": 100,
+   "steady_after_s": 0.0
+  },
+  "decoder_commit": "48ed6ec38634be4238004434cdecb9052d93faf3",
+  "decoder_sha256": "b87aa7e95c4f15688ac6781cab56da743398c6a22bee379304b3799f56b97185",
+  "expect": "report",
+  "invocation": [
+   "dump_reference.py",
+   "synthetic/synth-seq-wrap.cap",
+   "/tmp/synth_out/synth-seq-wrap.json",
+   "--fixture",
+   "synth-seq-wrap"
+  ],
+  "python_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488"
+ },
+ "report": {
+  "commissioning": {
+   "caveats": [],
+   "runs": []
+  },
+  "contour_segments": [],
+  "corexy_minus": null,
+  "corexy_plus": null,
+  "devices": [
+   {
+    "critical_source_keys": [
+     [
+      1,
+      0
+     ]
+    ],
+    "decode_errors": 0,
+    "device_index": 0,
+    "frame_counts": {
+     "1": 6,
+     "5": 1
+    },
+    "metadata_serial": "SN-WRAP",
+    "missing_frames": 4294967292,
+    "motion_segments": [],
+    "multiple_motion_sources": false,
+    "product": "FOCI OpenFFBoard",
+    "ranges": {
+     "accel_ff_flags": [
+      0,
+      0
+     ],
+     "accel_ff_gain": [
+      1000,
+      1000
+     ],
+     "accel_ff_offset": [
+      0,
+      0
+     ],
+     "actual_torque": [
+      100,
+      105
+     ],
+     "position_error": [
+      40,
+      44
+     ],
+     "torque_target": [
+      120,
+      120
+     ],
+     "ud": [
+      300,
+      305
+     ],
+     "ud_delta": [
+      0,
+      0
+     ],
+     "ud_limited": [
+      300,
+      305
+     ],
+     "uq": [
+      200,
+      200
+     ],
+     "uq_delta": [
+      0,
+      0
+     ],
+     "uq_limited": [
+      200,
+      200
+     ],
+     "velocity_error": [
+      2,
+      2
+     ]
+    },
+    "sequence_gaps": {
+     "4294967292": 1
+    },
+    "serial": "SN-WRAP",
+    "source_labels": [
+     "board=board",
+     "FOCI[0]=channel0"
+    ],
+    "status_deltas": {},
+    "steady_after_s": 0.0,
+    "steady_samples": 6,
+    "usb_path": "001-2",
+    "voltage_limited_samples": 0
+   }
+  ],
+  "tracking_lag": {
+   "budgets": [
+    {
+     "bracketed": false,
+     "device_index": 0,
+     "max_before_motion": null,
+     "max_spi_sample_cycles": null,
+     "pressure_delta": null,
+     "reason": "no board status source",
+     "threshold_cycles": null,
+     "within_budget": null
+    }
+   ],
+   "refused": null,
+   "segments": [],
+   "skipped": [
+    {
+     "channel": {
+      "boot_id": 1,
+      "device_index": 0,
+      "source_index": 0
+     },
+     "end_ms": 14.0,
+     "reason": "short_window",
+     "start_ms": 4.0
+    }
+   ]
+  },
+  "truncated_tail_bytes": 0
+ }
+}

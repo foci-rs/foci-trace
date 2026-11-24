@@ -1,0 +1,29 @@
+{
+ "expected_error": "unsupported_protocol",
+ "provenance": {
+  "capture": "synth-mixed-v19-v20.cap",
+  "capture_sha256": "6b15c036208bd6a68269a1e5660f508e14c05cdba9b35ea836a5139070bc13fb",
+  "config": {
+   "corexy_minus": null,
+   "corexy_plus": null,
+   "mm_per_rev": null,
+   "motion_gap_s": 0.08,
+   "motion_min_steps": 100,
+   "steady_after_s": 0.0
+  },
+  "decoder_commit": "48ed6ec38634be4238004434cdecb9052d93faf3",
+  "decoder_sha256": "b87aa7e95c4f15688ac6781cab56da743398c6a22bee379304b3799f56b97185",
+  "expect": {
+   "error": "unsupported_protocol"
+  },
+  "invocation": [
+   "dump_reference.py",
+   "synthetic/synth-mixed-v19-v20.cap",
+   "/tmp/synth_out/synth-mixed-v19-v20.json",
+   "--fixture",
+   "synth-mixed-v19-v20"
+  ],
+  "python_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488"
+ },
+ "python_error": null
+}

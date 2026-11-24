@@ -1,0 +1,188 @@
+{
+ "outcomes": {
+  "decode_errors": 5,
+  "frame_v22_critical": 6,
+  "frame_v22_metadata": 1,
+  "tracking_lag_skip_boundary": 1,
+  "tracking_lag_skip_short_window": 1
+ },
+ "provenance": {
+  "capture": "synth-decode-errors.cap",
+  "capture_sha256": "086aeb1782144567ab71954d8cb02978588edf3825171e6fb3334fc82619ac95",
+  "config": {
+   "corexy_minus": null,
+   "corexy_plus": null,
+   "mm_per_rev": null,
+   "motion_gap_s": 0.08,
+   "motion_min_steps": 100,
+   "steady_after_s": 0.0
+  },
+  "decoder_commit": "48ed6ec38634be4238004434cdecb9052d93faf3",
+  "decoder_sha256": "b87aa7e95c4f15688ac6781cab56da743398c6a22bee379304b3799f56b97185",
+  "expect": "report",
+  "invocation": [
+   "dump_reference.py",
+   "synthetic/synth-decode-errors.cap",
+   "/tmp/synth_out/synth-decode-errors.json",
+   "--fixture",
+   "synth-decode-errors"
+  ],
+  "python_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488"
+ },
+ "report": {
+  "commissioning": {
+   "caveats": [],
+   "runs": []
+  },
+  "contour_segments": [],
+  "corexy_minus": null,
+  "corexy_plus": null,
+  "devices": [
+   {
+    "critical_source_keys": [
+     [
+      1,
+      0
+     ]
+    ],
+    "decode_errors": 2,
+    "device_index": 0,
+    "frame_counts": {
+     "1": 6,
+     "5": 1
+    },
+    "metadata_serial": "SN-DEC",
+    "missing_frames": 2,
+    "motion_segments": [],
+    "multiple_motion_sources": false,
+    "product": "FOCI OpenFFBoard",
+    "ranges": {
+     "accel_ff_flags": [
+      0,
+      0
+     ],
+     "accel_ff_gain": [
+      1000,
+      1000
+     ],
+     "accel_ff_offset": [
+      0,
+      0
+     ],
+     "actual_torque": [
+      100,
+      103
+     ],
+     "position_error": [
+      40,
+      43
+     ],
+     "torque_target": [
+      120,
+      120
+     ],
+     "ud": [
+      300,
+      303
+     ],
+     "ud_delta": [
+      0,
+      0
+     ],
+     "ud_limited": [
+      300,
+      303
+     ],
+     "uq": [
+      200,
+      200
+     ],
+     "uq_delta": [
+      0,
+      0
+     ],
+     "uq_limited": [
+      200,
+      200
+     ],
+     "velocity_error": [
+      2,
+      2
+     ]
+    },
+    "sequence_gaps": {
+     "2": 1
+    },
+    "serial": "SN-DEC",
+    "source_labels": [
+     "board=board",
+     "FOCI[0]=channel0"
+    ],
+    "status_deltas": {},
+    "steady_after_s": 0.0,
+    "steady_samples": 6,
+    "usb_path": "001-2",
+    "voltage_limited_samples": 0
+   },
+   {
+    "critical_source_keys": [],
+    "decode_errors": 3,
+    "device_index": 1,
+    "frame_counts": {},
+    "metadata_serial": "",
+    "missing_frames": 0,
+    "motion_segments": [],
+    "multiple_motion_sources": false,
+    "product": "FOCI OpenFFBoard",
+    "ranges": {},
+    "sequence_gaps": {},
+    "serial": "SN-FUT",
+    "source_labels": [],
+    "status_deltas": {},
+    "steady_after_s": 0.0,
+    "steady_samples": 0,
+    "usb_path": "001-3",
+    "voltage_limited_samples": 0
+   }
+  ],
+  "tracking_lag": {
+   "budgets": [
+    {
+     "bracketed": false,
+     "device_index": 0,
+     "max_before_motion": null,
+     "max_spi_sample_cycles": null,
+     "pressure_delta": null,
+     "reason": "no board status source",
+     "threshold_cycles": null,
+     "within_budget": null
+    }
+   ],
+   "refused": null,
+   "segments": [],
+   "skipped": [
+    {
+     "channel": {
+      "boot_id": 1,
+      "device_index": 0,
+      "source_index": 0
+     },
+     "end_ms": 10.0,
+     "reason": "boundary",
+     "start_ms": 4.0
+    },
+    {
+     "channel": {
+      "boot_id": 1,
+      "device_index": 0,
+      "source_index": 0
+     },
+     "end_ms": 18.0,
+     "reason": "short_window",
+     "start_ms": 16.0
+    }
+   ]
+  },
+  "truncated_tail_bytes": 0
+ }
+}

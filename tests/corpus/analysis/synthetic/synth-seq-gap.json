@@ -1,0 +1,13 @@
+{
+ "capture": "synth-seq-gap.cap",
+ "capture_sha256": "1e1afc5e17d006eabb8e6a313407815d57df17bc0473d45017e235b7c239d727",
+ "expected": {
+  "/devices/0/duplicate_frames": 0,
+  "/devices/0/missing_frames": 3,
+  "/devices/0/sequence_gaps": {
+   "3": 1
+  }
+ },
+ "hand_written": true,
+ "reason": "A forward jump of 3 in the device sequence: three frames missing. Python and the new rule agree on the count; the fields are excluded from parity, so the expectation is written by hand."
+}

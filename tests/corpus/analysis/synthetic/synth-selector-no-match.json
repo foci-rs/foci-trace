@@ -1,0 +1,29 @@
+{
+ "expected_error": "selector_no_match",
+ "provenance": {
+  "capture": "synth-corexy-pair.cap",
+  "capture_sha256": "705b26773ac5c8a754e1aa729884284ae795af12554e86593da97ca73e7a9dfd",
+  "config": {
+   "corexy_minus": "SN-MINUS",
+   "corexy_plus": "SN-NOPE",
+   "mm_per_rev": null,
+   "motion_gap_s": 0.08,
+   "motion_min_steps": 100,
+   "steady_after_s": 0.0
+  },
+  "decoder_commit": "48ed6ec38634be4238004434cdecb9052d93faf3",
+  "decoder_sha256": "b87aa7e95c4f15688ac6781cab56da743398c6a22bee379304b3799f56b97185",
+  "expect": {
+   "error": "selector_no_match"
+  },
+  "invocation": [
+   "dump_reference.py",
+   "synthetic/synth-corexy-pair.cap",
+   "/tmp/synth_out/synth-selector-no-match.json",
+   "--fixture",
+   "synth-selector-no-match"
+  ],
+  "python_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488"
+ },
+ "python_error": "no trace device matches 'SN-NOPE'"
+}

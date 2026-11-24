@@ -1,0 +1,11 @@
+{
+ "capture": "synth-seq-late.cap",
+ "capture_sha256": "a5a13588baa68846d0f40802cced96b84c7f52b706ae5720dfc79c8f62539223",
+ "expected": {
+  "/devices/0/duplicate_frames": 0,
+  "/devices/0/missing_frames": 0,
+  "/devices/0/sequence_gaps": {}
+ },
+ "hand_written": true,
+ "reason": "A frame with an older sequence number (2 after 4) arrives, then 5. New rule: a delta above 2^31 is a late frame, neither a gap nor a move of the last sequence, so 5 follows 4 with nothing missing. Python counts huge and spurious gaps."
+}

@@ -1,0 +1,29 @@
+{
+ "capture": "synth-multi-boot-commissioning.cap",
+ "capture_sha256": "c232823dec58b1e61fb964cc722970c526aedbfd8bf479dd2f0b391e05011207",
+ "expected": {
+  "/commissioning/runs/0/engine_seq": 1,
+  "/commissioning/runs/0/phases/0/critical_samples": 5,
+  "/commissioning/runs/0/phases/0/end_ticks": null,
+  "/commissioning/runs/0/result": null,
+  "/commissioning/runs/0/start_ticks": 3000,
+  "/commissioning/runs/0/terminal_ticks": null,
+  "/commissioning/runs/1/engine_seq": 2,
+  "/commissioning/runs/1/phases/0/critical_samples": 8,
+  "/commissioning/runs/1/phases/0/end_ticks": 20000,
+  "/commissioning/runs/1/result": "accepted",
+  "/commissioning/runs/1/terminal_ticks": 21000
+ },
+ "expected_contains": [
+  {
+   "pointer": "/commissioning/runs/0/caveats",
+   "substring": "reboot"
+  }
+ ],
+ "hand_written": true,
+ "outcomes": {
+  "commissioning_complete": 1,
+  "multi_boot": 1
+ },
+ "reason": "Commissioning interrupted by a reboot (run 0 has no phase end or terminal), then a complete run in boot 2 whose ticks overlap boot 1's. Boot-aware rule: each run counts only samples of its own boot and the interrupted run gets a caveat naming the reboot. Python correlates samples across boots and counts 13 for both phases."
+}

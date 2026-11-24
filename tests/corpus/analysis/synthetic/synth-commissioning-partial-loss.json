@@ -1,0 +1,290 @@
+{
+ "outcomes": {
+  "commissioning_partial": 1,
+  "frame_v25_critical": 8,
+  "frame_v25_event": 5,
+  "frame_v25_metadata": 1
+ },
+ "provenance": {
+  "capture": "synth-commissioning-partial-loss.cap",
+  "capture_sha256": "fafc64ac1d415d4be11accbef71a03665e83c78cf4a514409f802731e078f861",
+  "config": {
+   "corexy_minus": null,
+   "corexy_plus": null,
+   "mm_per_rev": null,
+   "motion_gap_s": 0.08,
+   "motion_min_steps": 100,
+   "steady_after_s": 0.0
+  },
+  "decoder_commit": "48ed6ec38634be4238004434cdecb9052d93faf3",
+  "decoder_sha256": "b87aa7e95c4f15688ac6781cab56da743398c6a22bee379304b3799f56b97185",
+  "expect": "report",
+  "invocation": [
+   "dump_reference.py",
+   "synthetic/synth-commissioning-partial-loss.cap",
+   "/tmp/synth_out/synth-commissioning-partial-loss.json",
+   "--fixture",
+   "synth-commissioning-partial-loss"
+  ],
+  "python_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488"
+ },
+ "report": {
+  "commissioning": {
+   "caveats": [
+    "partial capture: missing phase_start for EncoderAlign",
+    "partial capture: missing engine_terminal",
+    "missing phase_end for CoilCheck"
+   ],
+   "runs": [
+    {
+     "caveats": [
+      "partial capture: missing phase_start for EncoderAlign",
+      "partial capture: missing engine_terminal",
+      "missing phase_end for CoilCheck"
+     ],
+     "device_index": 0,
+     "engine_kind": 1,
+     "engine_kind_name": "commission",
+     "engine_seq": 1,
+     "events": [
+      {
+       "args": [
+        0,
+        1,
+        0,
+        1
+       ],
+       "device_index": 0,
+       "engine_kind": 1,
+       "engine_kind_name": "commission",
+       "event_id": 100,
+       "event_name": "commission_engine_start",
+       "level_name": "info",
+       "source_index": 0,
+       "timestamp_ticks": 3000
+      },
+      {
+       "args": [
+        0,
+        1,
+        1,
+        1
+       ],
+       "device_index": 0,
+       "engine_kind": 1,
+       "engine_kind_name": "commission",
+       "event_id": 101,
+       "event_name": "commission_phase_start",
+       "level_name": "info",
+       "source_index": 0,
+       "timestamp_ticks": 3500
+      },
+      {
+       "args": [
+        0,
+        1,
+        1,
+        0
+       ],
+       "device_index": 0,
+       "engine_kind": 1,
+       "engine_kind_name": "commission",
+       "event_id": 102,
+       "event_name": "commission_phase_end",
+       "level_name": "info",
+       "source_index": 0,
+       "timestamp_ticks": 12000
+      },
+      {
+       "args": [
+        0,
+        1,
+        2,
+        2
+       ],
+       "device_index": 0,
+       "engine_kind": 1,
+       "engine_kind_name": "commission",
+       "event_id": 101,
+       "event_name": "commission_phase_start",
+       "level_name": "info",
+       "source_index": 0,
+       "timestamp_ticks": 12500
+      },
+      {
+       "args": [
+        0,
+        1,
+        9,
+        0
+       ],
+       "device_index": 0,
+       "engine_kind": 1,
+       "engine_kind_name": "commission",
+       "event_id": 102,
+       "event_name": "commission_phase_end",
+       "level_name": "info",
+       "source_index": 0,
+       "timestamp_ticks": 22000
+      }
+     ],
+     "phases": [
+      {
+       "caveats": [],
+       "control_detail_samples": 0,
+       "critical_samples": 5,
+       "end_ticks": 12000,
+       "phase_id": 1,
+       "phase_name": "AdcCalibrate",
+       "phase_seq": 1,
+       "start_ticks": 3500,
+       "status_code": 0,
+       "status_name": "accepted"
+      },
+      {
+       "caveats": [
+        "partial capture: missing phase_end for CoilCheck"
+       ],
+       "control_detail_samples": 0,
+       "critical_samples": 4,
+       "end_ticks": null,
+       "phase_id": 2,
+       "phase_name": "CoilCheck",
+       "phase_seq": 2,
+       "start_ticks": 12500,
+       "status_code": null,
+       "status_name": null
+      },
+      {
+       "caveats": [],
+       "control_detail_samples": 0,
+       "critical_samples": 1,
+       "end_ticks": 22000,
+       "phase_id": 9,
+       "phase_name": "EncoderAlign",
+       "phase_seq": -1,
+       "start_ticks": 22000,
+       "status_code": 0,
+       "status_name": "accepted"
+      }
+     ],
+     "result": null,
+     "result_code": null,
+     "source_index": 0,
+     "start_ticks": 3000,
+     "terminal_ticks": null
+    }
+   ]
+  },
+  "contour_segments": [],
+  "corexy_minus": null,
+  "corexy_plus": null,
+  "devices": [
+   {
+    "critical_source_keys": [
+     [
+      1,
+      0
+     ]
+    ],
+    "decode_errors": 0,
+    "device_index": 0,
+    "frame_counts": {
+     "1": 8,
+     "4": 5,
+     "5": 1
+    },
+    "metadata_serial": "SN-PART",
+    "missing_frames": 4,
+    "motion_segments": [],
+    "multiple_motion_sources": false,
+    "product": "FOCI OpenFFBoard",
+    "ranges": {
+     "accel_ff_flags": [
+      0,
+      0
+     ],
+     "accel_ff_gain": [
+      1000,
+      1000
+     ],
+     "accel_ff_offset": [
+      0,
+      0
+     ],
+     "actual_torque": [
+      100,
+      103
+     ],
+     "position_error": [
+      40,
+      43
+     ],
+     "torque_target": [
+      120,
+      120
+     ],
+     "ud": [
+      300,
+      303
+     ],
+     "ud_delta": [
+      0,
+      0
+     ],
+     "ud_limited": [
+      300,
+      303
+     ],
+     "uq": [
+      200,
+      200
+     ],
+     "uq_delta": [
+      0,
+      0
+     ],
+     "uq_limited": [
+      200,
+      200
+     ],
+     "velocity_error": [
+      0,
+      0
+     ]
+    },
+    "sequence_gaps": {
+     "4": 1
+    },
+    "serial": "SN-PART",
+    "source_labels": [
+     "board=board",
+     "FOCI[0]=channel0"
+    ],
+    "status_deltas": {},
+    "steady_after_s": 0.0,
+    "steady_samples": 8,
+    "usb_path": "001-2",
+    "voltage_limited_samples": 0
+   }
+  ],
+  "tracking_lag": {
+   "budgets": [
+    {
+     "bracketed": false,
+     "device_index": 0,
+     "max_before_motion": null,
+     "max_spi_sample_cycles": null,
+     "pressure_delta": null,
+     "reason": "no board status source",
+     "threshold_cycles": null,
+     "within_budget": null
+    }
+   ],
+   "refused": null,
+   "segments": [],
+   "skipped": []
+  },
+  "truncated_tail_bytes": 0
+ }
+}

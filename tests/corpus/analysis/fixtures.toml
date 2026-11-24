@@ -473,6 +473,227 @@ covers = [
     "velocity_tracking_present",
 ]
 
+# selector SN-NOPE matches no device: analysis error selector_no_match.
+[[fixture]]
+name = "synth-selector-no-match"
+capture = "synthetic/synth-corexy-pair.cap"
+steady_after_s = 0.0
+motion_min_steps = 100
+corexy_plus = "SN-NOPE"
+corexy_minus = "SN-MINUS"
+expect = { error = "selector_no_match" }
+covers = [
+]
+
+# selector SN-DUP matches both devices: analysis error selector_ambiguous.
+[[fixture]]
+name = "synth-selector-ambiguous"
+capture = "synthetic/synth-selector-ambiguous.cap"
+steady_after_s = 0.0
+motion_min_steps = 100
+corexy_plus = "SN-DUP"
+corexy_minus = "SN-DUP"
+expect = { error = "selector_ambiguous" }
+covers = [
+]
+
+# tracking lag: one cruise segment, a run skipped for a timestamp gap, a run skipped for a sequence-gap boundary, budget bracketed.
+[[fixture]]
+name = "synth-tracking-skips"
+capture = "synthetic/synth-tracking-skips.cap"
+steady_after_s = 0.0
+motion_min_steps = 100
+expect = "report"
+covers = [
+    "frame_v22_critical",
+    "frame_v22_metadata",
+    "frame_v22_status",
+    "sampler_budget_bracketed",
+    "tracking_lag_segment",
+    "tracking_lag_skip_boundary",
+    "tracking_lag_skip_gap",
+    "tracking_lag_skip_short_window",
+    "velocity_tracking_present",
+]
+
+# sampler budget not bracketed: no status before motion.
+[[fixture]]
+name = "synth-budget-no-status-before"
+capture = "synthetic/synth-budget-no-status-before.cap"
+steady_after_s = 0.0
+motion_min_steps = 100
+expect = "report"
+covers = [
+    "frame_v22_critical",
+    "frame_v22_metadata",
+    "frame_v22_status",
+    "sampler_budget_unbracketed_no_status_before",
+    "tracking_lag_skip_short_window",
+    "velocity_tracking_present",
+]
+
+# sampler budget not bracketed: no status 200 ms after motion.
+[[fixture]]
+name = "synth-budget-no-status-after"
+capture = "synthetic/synth-budget-no-status-after.cap"
+steady_after_s = 0.0
+motion_min_steps = 100
+expect = "report"
+covers = [
+    "frame_v22_critical",
+    "frame_v22_metadata",
+    "frame_v22_status",
+    "sampler_budget_unbracketed_no_status_after",
+    "tracking_lag_skip_short_window",
+    "velocity_tracking_present",
+]
+
+# motion in two boots: sampler budget not bracketed (reboot during capture), boots split segments.
+[[fixture]]
+name = "synth-multi-boot-motion"
+capture = "synthetic/synth-multi-boot-motion.cap"
+steady_after_s = 0.0
+motion_min_steps = 100
+expect = "report"
+covers = [
+    "frame_v22_critical",
+    "frame_v22_metadata",
+    "frame_v22_status",
+    "multi_boot",
+    "sampler_budget_unbracketed_reboot",
+    "tracking_lag_skip_short_window",
+    "velocity_tracking_present",
+]
+
+# sequence wraps at 2^32 without a gap (Python and the new rule agree: no missing frames).
+[[fixture]]
+name = "synth-seq-wrap"
+capture = "synthetic/synth-seq-wrap.cap"
+steady_after_s = 0.0
+motion_min_steps = 100
+expect = "report"
+covers = [
+    "frame_v22_critical",
+    "frame_v22_metadata",
+    "tracking_lag_skip_short_window",
+]
+
+# firmware drop flag on one critical frame: tracking-lag run split at the flag.
+[[fixture]]
+name = "synth-seq-firmware-flag"
+capture = "synthetic/synth-seq-firmware-flag.cap"
+steady_after_s = 0.0
+motion_min_steps = 100
+expect = "report"
+covers = [
+    "frame_v22_critical",
+    "frame_v22_metadata",
+    "tracking_lag_skip_boundary",
+    "tracking_lag_skip_short_window",
+    "velocity_tracking_present",
+]
+
+# decode errors: short critical and status payloads, plus a protocol 99 device whose frames are opaque.
+[[fixture]]
+name = "synth-decode-errors"
+capture = "synthetic/synth-decode-errors.cap"
+steady_after_s = 0.0
+motion_min_steps = 100
+expect = "report"
+covers = [
+    "decode_errors",
+    "frame_v22_critical",
+    "frame_v22_metadata",
+    "tracking_lag_skip_boundary",
+    "tracking_lag_skip_short_window",
+]
+
+# commissioning run that loses frames, never ends and has a phase end without start: partial caveats.
+[[fixture]]
+name = "synth-commissioning-partial-loss"
+capture = "synthetic/synth-commissioning-partial-loss.cap"
+steady_after_s = 0.0
+motion_min_steps = 100
+expect = "report"
+covers = [
+    "commissioning_partial",
+    "frame_v25_critical",
+    "frame_v25_event",
+    "frame_v25_metadata",
+]
+
+# mixed v19 and v20 devices: whole-file analysis error unsupported_protocol (Python analyzes it; the port refuses it).
+[[fixture]]
+name = "synth-mixed-v19-v20"
+capture = "synthetic/synth-mixed-v19-v20.cap"
+steady_after_s = 0.0
+motion_min_steps = 100
+expect = { error = "unsupported_protocol" }
+covers = [
+]
+
+# Hand-written expectation, no Python golden: A forward jump of 3 in the device sequence: three frames missing. Python and the new rule agree on the count; the fields are excluded from parity, so the expectation is written by hand.
+[[fixture]]
+name = "synth-seq-gap"
+capture = "synthetic/synth-seq-gap.cap"
+golden = "synthetic/synth-seq-gap.json"
+hand_written = true
+steady_after_s = 0.0
+motion_min_steps = 100
+expect = "report"
+covers = [
+]
+
+# Hand-written expectation, no Python golden: One frame repeats the previous sequence number. New rule: delta 0 is a duplicate, counted in duplicate_frames, not a gap, and does not move the last sequence. Python counts a gap of 2^32 - 1 missing frames.
+[[fixture]]
+name = "synth-seq-duplicate"
+capture = "synthetic/synth-seq-duplicate.cap"
+golden = "synthetic/synth-seq-duplicate.json"
+hand_written = true
+steady_after_s = 0.0
+motion_min_steps = 100
+expect = "report"
+covers = [
+]
+
+# Hand-written expectation, no Python golden: A frame with an older sequence number (2 after 4) arrives, then 5. New rule: a delta above 2^31 is a late frame, neither a gap nor a move of the last sequence, so 5 follows 4 with nothing missing. Python counts huge and spurious gaps.
+[[fixture]]
+name = "synth-seq-late"
+capture = "synthetic/synth-seq-late.cap"
+golden = "synthetic/synth-seq-late.json"
+hand_written = true
+steady_after_s = 0.0
+motion_min_steps = 100
+expect = "report"
+covers = [
+]
+
+# Hand-written expectation, no Python golden: One host-loss record (3 channel drops, 4 resync bytes, 5 USB errors). The port counts host loss per device; Python ignored the record. Field names follow the DeviceTrace host_loss totals.
+[[fixture]]
+name = "synth-host-loss"
+capture = "synthetic/synth-host-loss.cap"
+golden = "synthetic/synth-host-loss.json"
+hand_written = true
+steady_after_s = 0.0
+motion_min_steps = 100
+expect = "report"
+covers = [
+]
+
+# Hand-written expectation, no Python golden: Commissioning interrupted by a reboot (run 0 has no phase end or terminal), then a complete run in boot 2 whose ticks overlap boot 1's. Boot-aware rule: each run counts only samples of its own boot and the interrupted run gets a caveat naming the reboot. Python correlates samples across boots and counts 13 for both phases.
+[[fixture]]
+name = "synth-multi-boot-commissioning"
+capture = "synthetic/synth-multi-boot-commissioning.cap"
+golden = "synthetic/synth-multi-boot-commissioning.json"
+hand_written = true
+steady_after_s = 0.0
+motion_min_steps = 100
+expect = "report"
+covers = [
+    "commissioning_complete",
+    "multi_boot",
+]
+
 # Differences from the Python report that the Rust port is expected to show; empty until the
 # parity harness lists them.
 # [[allow]]

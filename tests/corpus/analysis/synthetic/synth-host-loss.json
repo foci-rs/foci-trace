@@ -1,0 +1,12 @@
+{
+ "capture": "synth-host-loss.cap",
+ "capture_sha256": "012aa54bc448a8df9dbff4837ed22d3e00d6bb835b45ff102b2026ebbd53d250",
+ "expected": {
+  "/devices/0/host_loss/channel_drops": 3,
+  "/devices/0/host_loss/resync_bytes": 4,
+  "/devices/0/host_loss/usb_errors": 5,
+  "/devices/0/missing_frames": 0
+ },
+ "hand_written": true,
+ "reason": "One host-loss record (3 channel drops, 4 resync bytes, 5 USB errors). The port counts host loss per device; Python ignored the record. Field names follow the DeviceTrace host_loss totals."
+}
