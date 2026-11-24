@@ -8,7 +8,7 @@ pub mod traces;
 
 use std::collections::BTreeMap;
 
-use foci_trace_proto::{Frame, FrameBody, FrameHeader};
+use foci_trace_proto::{Frame, FrameBody, FrameHeader, OpaqueReason};
 
 use crate::MIN_PROTOCOL_VERSION;
 use crate::config::Config;
@@ -73,6 +73,15 @@ pub fn ingest(
                 host_ns,
                 frame,
             } => {
+                if let FrameBody::Opaque { reason, .. } = &frame.body {
+                    ingested.opaque(
+                        device,
+                        &frame.header,
+                        *reason == OpaqueReason::UnknownFrameType,
+                        config,
+                    )?;
+                    continue;
+                }
                 require_supported_protocol(device, &frame.header)?;
                 ingested.note_protocol(frame.header.protocol_version);
                 if matches!(frame.body, FrameBody::Critical(_)) {
@@ -95,15 +104,7 @@ pub fn ingest(
                 reason,
                 ..
             } => {
-                require_supported_protocol(device, &header)?;
-                if reason == OPAQUE_UNKNOWN_FRAME_TYPE {
-                    ingested.note_protocol(header.protocol_version);
-                    ingested
-                        .device(device)
-                        .observe_header(&header, config.steady_after_s);
-                } else {
-                    ingested.device(device).decode_errors += 1;
-                }
+                ingested.opaque(device, &header, reason == OPAQUE_UNKNOWN_FRAME_TYPE, config)?;
             }
             CaptureEvent::DecodeError { device, .. } => ingested.device(device).decode_errors += 1,
             CaptureEvent::HostLoss {
@@ -153,6 +154,26 @@ impl Ingested {
         if !self.critical_channel_order.contains(&channel) {
             self.critical_channel_order.push(channel);
         }
+    }
+
+    /// Account an opaque frame: an unknown frame type counts as a frame, any other reason as a
+    /// decode error. Frames below the protocol floor are refused either way.
+    fn opaque(
+        &mut self,
+        device: u16,
+        header: &FrameHeader,
+        unknown_frame_type: bool,
+        config: &Config,
+    ) -> Result<(), AnalysisError> {
+        require_supported_protocol(device, header)?;
+        if unknown_frame_type {
+            self.note_protocol(header.protocol_version);
+            self.device(device)
+                .observe_header(header, config.steady_after_s);
+        } else {
+            self.device(device).decode_errors += 1;
+        }
+        Ok(())
     }
 
     fn device(&mut self, index: u16) -> &mut DeviceTrace {

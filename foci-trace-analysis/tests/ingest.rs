@@ -6,7 +6,7 @@ use foci_trace_analysis::test_support::{
     status,
 };
 use foci_trace_analysis::{AnalysisError, CaptureEvent, Config, DeviceReport, analyze};
-use foci_trace_proto::{OpaqueReason, decode_frame};
+use foci_trace_proto::{FrameBody, OpaqueReason, decode_frame};
 
 const PROTOCOL: u8 = 20;
 const FRAME_TYPE_STATUS: u8 = 3;
@@ -127,6 +127,61 @@ fn opaque_unsupported_version_below_floor_refuses_the_device_by_name() {
             AnalysisError::UnsupportedProtocol { device: 1, version }
         );
     }
+}
+
+/// The same header and reason as an `Opaque` event and as a `Frame` event with an opaque body.
+fn opaque_event_pair(version: u8, reason: OpaqueReason) -> [CaptureEvent; 2] {
+    let mut frame = decode_frame(&critical_header_bytes()).unwrap();
+    frame.header.protocol_version = version;
+    let reason_text = match reason {
+        OpaqueReason::UnknownFrameType => "unknown_frame_type",
+        OpaqueReason::UnsupportedVersion => "unsupported_version",
+    }
+    .to_string();
+    frame.body = FrameBody::Opaque {
+        reason,
+        payload: Vec::new().into(),
+    };
+    [
+        CaptureEvent::Opaque {
+            device: 0,
+            host_ns: 0,
+            header: frame.header.clone(),
+            reason: reason_text,
+        },
+        CaptureEvent::Frame {
+            device: 0,
+            host_ns: 0,
+            frame,
+        },
+    ]
+}
+
+#[test]
+fn opaque_frame_body_is_accounted_like_the_opaque_event() {
+    for (version, reason) in [
+        (PROTOCOL, OpaqueReason::UnknownFrameType),
+        (PROTOCOL + 1, OpaqueReason::UnsupportedVersion),
+    ] {
+        let [as_event, as_frame] = opaque_event_pair(version, reason.clone());
+        let by_event = only_device(vec![as_event]);
+        let by_frame = only_device(vec![as_frame]);
+        assert_eq!(by_frame.decode_errors, by_event.decode_errors, "{reason:?}");
+        assert_eq!(by_frame.frame_counts, by_event.frame_counts, "{reason:?}");
+    }
+}
+
+#[test]
+fn opaque_frame_body_below_floor_refuses_the_device_by_name() {
+    let [_, as_frame] = opaque_event_pair(19, OpaqueReason::UnknownFrameType);
+    let error = analyze(vec![as_frame], &Config::default()).unwrap_err();
+    assert_eq!(
+        error,
+        AnalysisError::UnsupportedProtocol {
+            device: 0,
+            version: 19
+        }
+    );
 }
 
 fn critical_header_bytes() -> Vec<u8> {
