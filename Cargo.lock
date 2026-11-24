@@ -215,6 +215,7 @@ dependencies = [
  "bytes",
  "clap",
  "crossbeam-channel",
+ "foci-trace-analysis",
  "foci-trace-capture",
  "foci-trace-proto",
  "foci-trace-usb",
