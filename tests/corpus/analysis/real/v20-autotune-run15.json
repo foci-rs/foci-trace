@@ -28,7 +28,9 @@
    "real/v20-autotune-run15.cap",
    "real/v20-autotune-run15.json",
    "--fixture",
-   "v20-autotune-run15"
+   "v20-autotune-run15",
+   "--decoder-commit",
+   "fbc8ee534651cddbc80efe69d9dae2ea13084488"
   ],
   "python_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488"
  },

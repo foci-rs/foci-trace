@@ -27,7 +27,9 @@
    "real/v20-offset-fix-run07.cap",
    "real/v20-offset-fix-run07.json",
    "--fixture",
-   "v20-offset-fix-run07"
+   "v20-offset-fix-run07",
+   "--decoder-commit",
+   "fbc8ee534651cddbc80efe69d9dae2ea13084488"
   ],
   "python_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488"
  },

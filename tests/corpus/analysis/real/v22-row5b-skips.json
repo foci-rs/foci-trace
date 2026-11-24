@@ -29,7 +29,9 @@
    "real/v22-row5b-skips.cap",
    "real/v22-row5b-skips.json",
    "--fixture",
-   "v22-row5b-skips"
+   "v22-row5b-skips",
+   "--decoder-commit",
+   "fbc8ee534651cddbc80efe69d9dae2ea13084488"
   ],
   "python_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488"
  },

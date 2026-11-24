@@ -31,7 +31,9 @@
    "real/v22-row1-skips-events.cap",
    "real/v22-row1-skips-events.json",
    "--fixture",
-   "v22-row1-skips-events"
+   "v22-row1-skips-events",
+   "--decoder-commit",
+   "fbc8ee534651cddbc80efe69d9dae2ea13084488"
   ],
   "python_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488"
  },

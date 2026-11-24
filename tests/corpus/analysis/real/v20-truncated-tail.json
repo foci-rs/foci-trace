@@ -29,7 +29,9 @@
    "real/v20-truncated-tail.cap",
    "real/v20-truncated-tail.json",
    "--fixture",
-   "v20-truncated-tail"
+   "v20-truncated-tail",
+   "--decoder-commit",
+   "fbc8ee534651cddbc80efe69d9dae2ea13084488"
   ],
   "python_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488"
  },

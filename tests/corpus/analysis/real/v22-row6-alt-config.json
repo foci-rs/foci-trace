@@ -27,7 +27,9 @@
    "real/v22-row6-clean.cap",
    "real/v22-row6-alt-config.json",
    "--fixture",
-   "v22-row6-alt-config"
+   "v22-row6-alt-config",
+   "--decoder-commit",
+   "fbc8ee534651cddbc80efe69d9dae2ea13084488"
   ],
   "python_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488"
  },

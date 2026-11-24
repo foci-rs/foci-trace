@@ -23,7 +23,9 @@
    "real/v20-no-metadata.cap",
    "real/v20-no-metadata.json",
    "--fixture",
-   "v20-no-metadata"
+   "v20-no-metadata",
+   "--decoder-commit",
+   "fbc8ee534651cddbc80efe69d9dae2ea13084488"
   ],
   "python_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488"
  },

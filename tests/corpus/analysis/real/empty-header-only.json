@@ -19,7 +19,9 @@
    "real/empty-header-only.cap",
    "real/empty-header-only.json",
    "--fixture",
-   "empty-header-only"
+   "empty-header-only",
+   "--decoder-commit",
+   "fbc8ee534651cddbc80efe69d9dae2ea13084488"
   ],
   "python_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488"
  },
