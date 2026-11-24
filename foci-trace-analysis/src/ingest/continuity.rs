@@ -3,6 +3,9 @@
 /// Forward sequence deltas above this value mark a late frame rather than a gap (2^31).
 pub const LATE_FRAME_DELTA: u32 = 1 << 31;
 
+/// Header flag bit: the firmware dropped frames before this one.
+pub const FLAG_DROP_GAP_BEFORE_THIS_FRAME: u8 = 1;
+
 /// What one frame's sequence number says about the device stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SequenceStep {
@@ -29,7 +32,7 @@ pub enum SequenceStep {
 /// delta 1 is normal (including the u32 wrap), delta 2 up to 2^31 is `delta - 1` missing frames,
 /// and a larger delta is a late frame. Duplicate and late frames do not move the last sequence;
 /// a boot id change resets it.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SequenceTracker {
     last: Option<(u32, u32)>,
 }

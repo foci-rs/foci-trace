@@ -1,4 +1,185 @@
 //! Ingest of capture events into typed per-device traces.
 
+pub mod boot;
 pub mod continuity;
+pub mod device;
+pub mod steady;
 pub mod traces;
+
+use std::collections::BTreeMap;
+
+use foci_trace_proto::{Frame, FrameBody, FrameHeader};
+
+use crate::MIN_PROTOCOL_VERSION;
+use crate::config::Config;
+use crate::error::AnalysisError;
+use crate::input::CaptureEvent;
+use continuity::FLAG_DROP_GAP_BEFORE_THIS_FRAME;
+use device::{DeviceTrace, HostLossInterval, HostLossTotals};
+use traces::{
+    ControlDetailObs, CriticalObs, CurrentPathObs, PhaseBoundaryObs, SourceKey, StatusObs,
+    status_counters,
+};
+
+/// `CaptureEvent::Opaque` reason for a frame type the decoder does not interpret.
+const OPAQUE_UNKNOWN_FRAME_TYPE: &str = "unknown_frame_type";
+
+/// Result of ingesting a capture.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Ingested {
+    /// Per-device traces by device index.
+    pub devices: BTreeMap<u16, DeviceTrace>,
+    /// Bytes of an incomplete trailing record, or zero.
+    pub truncated_tail_bytes: usize,
+}
+
+/// Fold capture events into per-device typed traces.
+///
+/// Opaque frames of an unknown type count as frames, as the decoder left them; opaque frames of
+/// an unsupported protocol version count as decode errors.
+///
+/// # Errors
+///
+/// [`AnalysisError::UnsupportedProtocol`] for the first frame whose protocol version is below
+/// [`MIN_PROTOCOL_VERSION`]; no partial result is returned.
+pub fn ingest(
+    events: impl IntoIterator<Item = CaptureEvent>,
+    config: &Config,
+) -> Result<Ingested, AnalysisError> {
+    let mut ingested = Ingested::default();
+    for event in events {
+        match event {
+            CaptureEvent::Device {
+                device,
+                usb_path,
+                product,
+                serial,
+            } => {
+                ingested.device(device).info = device::DeviceInfo {
+                    usb_path,
+                    product,
+                    serial,
+                };
+            }
+            CaptureEvent::Frame {
+                device,
+                host_ns,
+                frame,
+            } => {
+                require_supported_protocol(device, &frame.header)?;
+                observe_frame(ingested.device(device), host_ns, &frame, config);
+            }
+            CaptureEvent::Opaque {
+                device,
+                header,
+                reason,
+                ..
+            } => {
+                let trace = ingested.device(device);
+                if reason == OPAQUE_UNKNOWN_FRAME_TYPE {
+                    require_supported_protocol(device, &header)?;
+                    trace.observe_header(&header, config.steady_after_s);
+                } else {
+                    trace.decode_errors += 1;
+                }
+            }
+            CaptureEvent::DecodeError { device, .. } => ingested.device(device).decode_errors += 1,
+            CaptureEvent::HostLoss {
+                device,
+                interval_start_ns,
+                host_ns,
+                channel_drops,
+                resync_bytes,
+                usb_errors,
+            } => {
+                let totals = HostLossTotals {
+                    channel_drops,
+                    resync_bytes,
+                    usb_errors,
+                };
+                let trace = ingested.device(device);
+                trace.host_loss.channel_drops += channel_drops;
+                trace.host_loss.resync_bytes += resync_bytes;
+                trace.host_loss.usb_errors += usb_errors;
+                trace.host_loss_intervals.push(HostLossInterval {
+                    start_ns: interval_start_ns,
+                    end_ns: host_ns,
+                    totals,
+                });
+            }
+            CaptureEvent::Truncated { tail_bytes } => ingested.truncated_tail_bytes = tail_bytes,
+        }
+    }
+    for trace in ingested.devices.values_mut() {
+        trace
+            .boots
+            .iter_mut()
+            .for_each(boot::BootTrace::sort_by_ticks);
+    }
+    Ok(ingested)
+}
+
+impl Ingested {
+    fn device(&mut self, index: u16) -> &mut DeviceTrace {
+        self.devices
+            .entry(index)
+            .or_insert_with(|| DeviceTrace::new(index))
+    }
+}
+
+fn require_supported_protocol(device: u16, header: &FrameHeader) -> Result<(), AnalysisError> {
+    if header.protocol_version < MIN_PROTOCOL_VERSION {
+        return Err(AnalysisError::UnsupportedProtocol {
+            device,
+            version: header.protocol_version,
+        });
+    }
+    Ok(())
+}
+
+fn observe_frame(trace: &mut DeviceTrace, host_ns: u64, frame: &Frame, config: &Config) {
+    let header = &frame.header;
+    trace.observe_header(header, config.steady_after_s);
+    let source = SourceKey::of(header);
+    match &frame.body {
+        FrameBody::Metadata(metadata) => trace.apply_metadata(metadata),
+        FrameBody::Status(status) => {
+            trace.record_status(source, status_counters(status));
+            trace
+                .boot_mut(header.boot_id)
+                .status
+                .push(StatusObs::new(header, status));
+        }
+        FrameBody::Critical(critical) => {
+            trace.note_critical_source(source);
+            let obs = CriticalObs::new(header, host_ns, critical);
+            if trace.is_steady(header.timestamp_ticks) {
+                trace.steady.observe_critical(critical, &obs);
+            }
+            trace.boot_mut(header.boot_id).critical.push(obs);
+        }
+        FrameBody::CurrentPath(current_path) => {
+            let obs = CurrentPathObs::new(header, current_path);
+            if trace.is_steady(header.timestamp_ticks) {
+                trace.steady.observe_current_path(&obs);
+            }
+            trace.boot_mut(header.boot_id).current_path.push(obs);
+        }
+        FrameBody::ControlDetail(detail) => {
+            trace
+                .boot_mut(header.boot_id)
+                .control_detail
+                .push(ControlDetailObs::new(header, detail));
+        }
+        FrameBody::Event(event) => {
+            let boot = trace.boot_mut(header.boot_id);
+            if header.flags & FLAG_DROP_GAP_BEFORE_THIS_FRAME != 0 {
+                boot.event_drop_ticks.push(header.timestamp_ticks);
+            }
+            if let Some(boundary) = PhaseBoundaryObs::from_event(header, event) {
+                boot.phase_boundary_events.push(boundary);
+            }
+        }
+        FrameBody::ControlState(_) | FrameBody::Opaque { .. } => {}
+    }
+}
