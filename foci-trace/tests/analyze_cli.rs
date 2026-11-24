@@ -64,6 +64,52 @@ fn lone_corexy_selector_exits_2() {
 }
 
 #[test]
+fn negative_motion_min_steps_exits_2() {
+    let capture = corpus("synthetic/synth-tracking-skips.cap");
+
+    analyze(&[capture.to_str().unwrap(), "--motion-min-steps", "-1"]).code(2);
+}
+
+#[test]
+fn motion_min_steps_changes_segment_count() {
+    let capture = corpus("synthetic/synth-tracking-skips.cap");
+    let segments = |min_steps: &str| {
+        let assert = analyze(&[
+            capture.to_str().unwrap(),
+            "--json",
+            "--motion-min-steps",
+            min_steps,
+        ])
+        .code(0);
+        let value: serde_json::Value = serde_json::from_str(&stdout_of(&assert)).unwrap();
+        value["devices"][0]["motion_segments"]
+            .as_array()
+            .unwrap()
+            .len()
+    };
+
+    assert_eq!(segments("1000"), 1);
+    assert_eq!(segments("100000000"), 0);
+}
+
+#[test]
+fn real_capture_text_report_has_no_debug_formatting() {
+    for name in [
+        "v22-row6-clean.cap",
+        "v22-row1-skips-events.cap",
+        "v22-row5b-skips.cap",
+    ] {
+        let capture = corpus(&format!("real/{name}"));
+
+        let text = stdout_of(&analyze(&[capture.to_str().unwrap()]).code(0));
+
+        for leak in ["Some(", "None", "Accepted(", "Rejected(", "NoMarkers"] {
+            assert!(!text.contains(leak), "{name}: report contains {leak}");
+        }
+    }
+}
+
+#[test]
 fn selector_matching_nothing_exits_1() {
     let capture = corpus("synthetic/synth-corexy-pair.cap");
 
