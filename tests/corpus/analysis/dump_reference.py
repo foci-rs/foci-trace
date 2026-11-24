@@ -7,7 +7,9 @@ Usage:
 
 With ``--fixture`` the thresholds and the expectation come from the entry of that name in
 ``fixtures.toml`` (beside this script); explicit options override nothing and are rejected.
-``FOCI_TRACE_BIN`` must point at the ``foci-trace`` binary used to decode, and the Python analyzer
+``FOCI_TRACE_BIN`` must point at the ``foci-trace`` binary used to decode; ``--decoder-commit`` (or
+``FOCI_TRACE_BIN_COMMIT``) names the commit that binary was built from, recorded as
+``provenance.decoder_commit`` (``assumed:<repo HEAD>`` when absent). The Python analyzer
 is imported from ``python/`` of the repository that holds this script.
 
 Golden layout (top level keys):
@@ -184,6 +186,17 @@ def git_head(repo: Path) -> str:
     ).stdout.strip()
 
 
+def python_source_commit(repo: Path) -> str:
+    """Last commit that touched ``python/``, so the value does not move with unrelated commits."""
+    return subprocess.run(
+        ["git", "log", "-1", "--format=%H", "--", "python"],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
 def frame_inventory(capture: Path, binary: str):
     """Count decoded frame lines per (version, type), boots per device and opaque records."""
     process = subprocess.Popen(
@@ -296,6 +309,11 @@ def main() -> int:
     parser.add_argument("capture", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--fixture")
+    parser.add_argument(
+        "--decoder-commit",
+        default=os.environ.get("FOCI_TRACE_BIN_COMMIT"),
+        help="commit the foci-trace binary was built from (default: $FOCI_TRACE_BIN_COMMIT)",
+    )
     parser.add_argument("--steady-after-s", type=float, default=10.0)
     parser.add_argument("--motion-gap-s", type=float, default=0.08)
     parser.add_argument("--motion-min-steps", type=int, default=1000)
@@ -322,9 +340,10 @@ def main() -> int:
             config[key] = entry.get(key, config[key])
         expect = entry.get("expect", "report")
 
+    decoder_commit = args.decoder_commit or f"assumed:{git_head(REPO)}"
     provenance = {
-        "python_commit": git_head(REPO),
-        "decoder_commit": git_head(REPO),
+        "python_commit": python_source_commit(REPO),
+        "decoder_commit": decoder_commit,
         "decoder_sha256": sha256_file(Path(binary)),
         "capture": args.capture.name,
         "capture_sha256": sha256_file(args.capture),
