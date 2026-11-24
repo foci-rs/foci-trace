@@ -29,3 +29,7 @@ required-features = ["test-support"]
 [[test]]
 name = "metrics"
 required-features = ["test-support"]
+
+[[test]]
+name = "tracking_lag"
+required-features = ["test-support"]
