@@ -35,8 +35,8 @@ fn short_run(serial: &str, count: usize) -> (Stream, u64) {
 /// Sequence wrap, firmware drop flag, gap, duplicate, late frame and host loss.
 pub fn continuity_scenarios() -> Vec<Scenario> {
     let mut wrap = Stream::new(0, 22);
+    wrap.set_sequence(0xFFFF_FFFC);
     wrap.metadata(0, BOARD, "SN-WRAP", &[0]);
-    wrap.set_sequence(0xFFFF_FFFD);
     moving(&mut wrap, 0, 4_000, 6, (0, 10, 100));
 
     let (mut flag, _) = short_run("SN-FLAG", 6);
