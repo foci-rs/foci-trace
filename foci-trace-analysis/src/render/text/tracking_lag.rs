@@ -55,13 +55,30 @@ pub fn render(report: &TrackingLagReport, lines: &mut Vec<String>) {
             continue;
         }
         lines.push(format!(
-            "budget dev{device} bracketed=True max_cycles={:?} max_at_start={:?} \
-             threshold={:?} pressure_delta={:?} within_budget={:?}",
-            budget.max_spi_sample_cycles,
-            budget.max_before_motion,
-            budget.threshold_cycles,
-            budget.pressure_delta,
-            budget.within_budget(),
+            "budget dev{device} bracketed=True max_cycles={} max_at_start={} \
+             threshold={} pressure_delta={} within_budget={}",
+            OrNotAvailable(budget.max_spi_sample_cycles),
+            OrNotAvailable(budget.max_before_motion),
+            OrNotAvailable(budget.threshold_cycles),
+            OrNotAvailable(budget.pressure_delta),
+            OrNotAvailable(budget.within_budget().map(python_bool)),
         ));
     }
+}
+
+/// An optional value printed bare, or `n/a` when absent.
+struct OrNotAvailable<T>(Option<T>);
+
+impl<T: std::fmt::Display> std::fmt::Display for OrNotAvailable<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.0 {
+            Some(value) => value.fmt(f),
+            None => f.write_str("n/a"),
+        }
+    }
+}
+
+/// A flag in the `True`/`False` form of the Python report.
+fn python_bool(flag: bool) -> &'static str {
+    if flag { "True" } else { "False" }
 }
