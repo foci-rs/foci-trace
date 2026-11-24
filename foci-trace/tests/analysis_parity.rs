@@ -296,11 +296,15 @@ struct FullCorpusAllow {
     allow: Vec<Allow>,
 }
 
-/// Compare one full-corpus capture with its dump; `Ok(None)` when no dump exists for it.
+/// Compare one full-corpus capture with its dump.
+///
+/// `Ok(None)` only when the capture is listed in `skips`; a missing or unreadable dump is an
+/// error otherwise.
 fn full_corpus_failures(
     capture: &std::path::Path,
     rules: &Rules,
     allows: &[Allow],
+    skips: &[String],
 ) -> Result<Option<Vec<String>>, String> {
     let name = capture
         .file_stem()
@@ -308,9 +312,11 @@ fn full_corpus_failures(
         .ok_or("capture name is not UTF-8")?
         .to_string();
     let golden_path = capture.with_extension("json");
-    let Ok(text) = std::fs::read_to_string(&golden_path) else {
+    if skips.contains(&name) {
         return Ok(None);
-    };
+    }
+    let text = std::fs::read_to_string(&golden_path)
+        .map_err(|e| format!("{name}: reference dump {}: {e}", golden_path.display()))?;
     let golden: Value = serde_json::from_str(&text).map_err(|e| format!("{name}: golden: {e}"))?;
     let file = File::open(capture).map_err(|e| format!("{name}: open: {e}"))?;
     let reader = CaptureReader::new(BufReader::new(file)).map_err(|e| format!("{name}: {e}"))?;
@@ -338,11 +344,25 @@ fn full_corpus_failures(
     Ok(Some(failures))
 }
 
+#[test]
+fn full_corpus_missing_dump_fails_unless_skip_listed() {
+    let dir = std::env::temp_dir().join(format!("foci-trace-corpus-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let capture = dir.join("lonely.cap");
+    let rules = Rules::load(&std::fs::read_to_string(rules_path()).expect("rules.toml"));
+    let missing = full_corpus_failures(&capture, &rules, &[], &[]);
+    assert!(missing.unwrap_err().contains("reference dump"));
+    let skipped = full_corpus_failures(&capture, &rules, &[], &["lonely".to_string()]);
+    assert_eq!(skipped, Ok(None));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Smoke run over every archived capture in `FULL_CORPUS_DIR`.
 ///
 /// The directory holds `NAME.cap` files with a `NAME.json` produced by `dump_reference.py` (no
 /// fixture, default thresholds) and an optional `allow.toml` of `[[allow]]` entries whose
-/// `fixture` is the capture's `NAME`. Captures without a dump are listed and skipped.
+/// `fixture` is the capture's `NAME`. A capture without a dump fails the run unless `skip.txt`
+/// lists its `NAME` (one per line); at least one capture must be compared.
 #[test]
 #[ignore = "needs FULL_CORPUS_DIR with captures and Python dumps"]
 fn full_corpus() {
@@ -353,6 +373,16 @@ fn full_corpus() {
     let allows = std::fs::read_to_string(dir.join("allow.toml")).map_or_else(
         |_| FullCorpusAllow::default(),
         |text| toml::from_str(&text).expect("allow.toml parses"),
+    );
+    let skips: Vec<String> = std::fs::read_to_string(dir.join("skip.txt")).map_or_else(
+        |_| Vec::new(),
+        |text| {
+            text.lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(str::to_owned)
+                .collect()
+        },
     );
     let mut captures: Vec<PathBuf> = std::fs::read_dir(&dir)
         .expect("FULL_CORPUS_DIR is readable")
@@ -365,7 +395,7 @@ fn full_corpus() {
     let mut failing_captures = 0;
     for capture in &captures {
         let started = std::time::Instant::now();
-        match full_corpus_failures(capture, &rules, &allows.allow) {
+        match full_corpus_failures(capture, &rules, &allows.allow, &skips) {
             Ok(None) => skipped.push(capture.display().to_string()),
             Ok(Some(found)) if found.is_empty() => matched += 1,
             Ok(Some(found)) => {
@@ -380,13 +410,18 @@ fn full_corpus() {
         eprintln!("{} done in {:.1?}", capture.display(), started.elapsed());
     }
     eprintln!(
-        "{} captures: {matched} matched, {failing_captures} with mismatches, {} without a dump",
+        "{} captures: {matched} matched, {failing_captures} with mismatches, {} skipped by skip.txt",
         captures.len(),
         skipped.len()
     );
     for path in &skipped {
-        eprintln!("skipped (no dump): {path}");
+        eprintln!("skipped (skip.txt): {path}");
     }
+    assert!(
+        matched + failing_captures > 0,
+        "no capture was compared in {}",
+        dir.display()
+    );
     assert!(
         failures.is_empty(),
         "{failing_captures} captures failed, {} mismatches:\n{}",
