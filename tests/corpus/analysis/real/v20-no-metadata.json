@@ -1,0 +1,89 @@
+{
+ "outcomes": {
+  "frame_v20_control_detail": 83,
+  "frame_v20_critical": 829,
+  "frame_v20_status": 24
+ },
+ "provenance": {
+  "capture": "v20-no-metadata.cap",
+  "capture_sha256": "dcdaa4701b197f09567e1be6977b6633d8861953a6f7e5626afdd3aded1e69cd",
+  "config": {
+   "corexy_minus": null,
+   "corexy_plus": null,
+   "mm_per_rev": null,
+   "motion_gap_s": 0.08,
+   "motion_min_steps": 1000,
+   "steady_after_s": 10.0
+  },
+  "decoder_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488",
+  "decoder_sha256": "8ec18f9228f8fd26cc09a564c1b66a884b2596d2d6700435fa2aeeac4cfea332",
+  "expect": "report",
+  "invocation": [
+   "dump_reference.py",
+   "real/v20-no-metadata.cap",
+   "real/v20-no-metadata.json",
+   "--fixture",
+   "v20-no-metadata"
+  ],
+  "python_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488"
+ },
+ "report": {
+  "commissioning": {
+   "caveats": [],
+   "runs": []
+  },
+  "contour_segments": [],
+  "corexy_minus": null,
+  "corexy_plus": null,
+  "devices": [
+   {
+    "critical_source_keys": [
+     [
+      1,
+      0
+     ]
+    ],
+    "decode_errors": 0,
+    "device_index": 0,
+    "frame_counts": {
+     "1": 829,
+     "2": 83,
+     "3": 24
+    },
+    "metadata_serial": "",
+    "missing_frames": 0,
+    "motion_segments": [],
+    "multiple_motion_sources": false,
+    "product": "FOCI OpenFFBoard (trace)",
+    "ranges": {},
+    "sequence_gaps": {},
+    "serial": "490021001451333231353730",
+    "source_labels": [],
+    "status_deltas": {
+     "clipping_flags": 0,
+     "dropped_event_log_count": 0,
+     "dropped_motion_sample_count": 0,
+     "endpoint_not_ready_count": 21,
+     "klipper_rx_queue_depth": 0,
+     "spi_error_count": 0,
+     "status_flags": 0,
+     "status_interrupt_count": 0,
+     "suppressed_status_change_count": 0,
+     "usb_trace_queue_high_water": 0,
+     "watchdog_or_step_overrun_count": 0
+    },
+    "steady_after_s": 10.0,
+    "steady_samples": 0,
+    "usb_path": "001-49",
+    "voltage_limited_samples": 0
+   }
+  ],
+  "tracking_lag": {
+   "budgets": [],
+   "refused": "protocol 20 predates the chip position error",
+   "segments": [],
+   "skipped": []
+  },
+  "truncated_tail_bytes": 0
+ }
+}

@@ -1,0 +1,59 @@
+{
+ "outcomes": {},
+ "provenance": {
+  "capture": "empty-header-only.cap",
+  "capture_sha256": "e485ed76faf5a4f07b1a4463cfc1bcd5979d56a3a9884521fcd817ce47d7c890",
+  "config": {
+   "corexy_minus": null,
+   "corexy_plus": null,
+   "mm_per_rev": null,
+   "motion_gap_s": 0.08,
+   "motion_min_steps": 1000,
+   "steady_after_s": 10.0
+  },
+  "decoder_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488",
+  "decoder_sha256": "8ec18f9228f8fd26cc09a564c1b66a884b2596d2d6700435fa2aeeac4cfea332",
+  "expect": "report",
+  "invocation": [
+   "dump_reference.py",
+   "real/empty-header-only.cap",
+   "real/empty-header-only.json",
+   "--fixture",
+   "empty-header-only"
+  ],
+  "python_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488"
+ },
+ "report": {
+  "commissioning": {
+   "caveats": [],
+   "runs": []
+  },
+  "contour_segments": [],
+  "corexy_minus": null,
+  "corexy_plus": null,
+  "devices": [
+   {
+    "critical_source_keys": [],
+    "decode_errors": 0,
+    "device_index": 0,
+    "frame_counts": {},
+    "metadata_serial": "",
+    "missing_frames": 0,
+    "motion_segments": [],
+    "multiple_motion_sources": false,
+    "product": "FOCI OpenFFBoard (trace)",
+    "ranges": {},
+    "sequence_gaps": {},
+    "serial": "490021001451333231353730",
+    "source_labels": [],
+    "status_deltas": {},
+    "steady_after_s": 0.0,
+    "steady_samples": 0,
+    "usb_path": "001-24",
+    "voltage_limited_samples": 0
+   }
+  ],
+  "tracking_lag": null,
+  "truncated_tail_bytes": 0
+ }
+}

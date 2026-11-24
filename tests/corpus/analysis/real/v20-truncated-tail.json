@@ -1,0 +1,1337 @@
+{
+ "outcomes": {
+  "commissioning_complete": 1,
+  "commissioning_partial": 1,
+  "frame_v20_control_detail": 1479,
+  "frame_v20_critical": 14865,
+  "frame_v20_event": 14,
+  "frame_v20_metadata": 15,
+  "frame_v20_status": 480,
+  "truncated_tail": 1,
+  "velocity_tracking_present": 3
+ },
+ "provenance": {
+  "capture": "v20-truncated-tail.cap",
+  "capture_sha256": "38c8eada5465e27d8a0724bdd0d879e972c7cbf54c306fba3886cd0f336079f2",
+  "config": {
+   "corexy_minus": null,
+   "corexy_plus": null,
+   "mm_per_rev": null,
+   "motion_gap_s": 0.08,
+   "motion_min_steps": 1000,
+   "steady_after_s": 10.0
+  },
+  "decoder_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488",
+  "decoder_sha256": "8ec18f9228f8fd26cc09a564c1b66a884b2596d2d6700435fa2aeeac4cfea332",
+  "expect": "report",
+  "invocation": [
+   "dump_reference.py",
+   "real/v20-truncated-tail.cap",
+   "real/v20-truncated-tail.json",
+   "--fixture",
+   "v20-truncated-tail"
+  ],
+  "python_commit": "fbc8ee534651cddbc80efe69d9dae2ea13084488"
+ },
+ "report": {
+  "commissioning": {
+   "caveats": [
+    "partial capture: missing engine_terminal",
+    "missing phase_end for ClosedLoopActivation"
+   ],
+   "runs": [
+    {
+     "caveats": [],
+     "device_index": 0,
+     "engine_kind": 2,
+     "engine_kind_name": "calibrate",
+     "engine_seq": 1,
+     "events": [
+      {
+       "args": [
+        0,
+        2,
+        0,
+        1
+       ],
+       "device_index": 0,
+       "engine_kind": 2,
+       "engine_kind_name": "calibrate",
+       "event_id": 100,
+       "event_name": "commission_engine_start",
+       "level_name": "info",
+       "source_index": 0,
+       "timestamp_ticks": 22685781857
+      },
+      {
+       "args": [
+        0,
+        2,
+        1,
+        0
+       ],
+       "device_index": 0,
+       "engine_kind": 2,
+       "engine_kind_name": "calibrate",
+       "event_id": 101,
+       "event_name": "commission_phase_start",
+       "level_name": "info",
+       "source_index": 0,
+       "timestamp_ticks": 22685785575
+      },
+      {
+       "args": [
+        0,
+        2,
+        1,
+        0
+       ],
+       "device_index": 0,
+       "engine_kind": 2,
+       "engine_kind_name": "calibrate",
+       "event_id": 102,
+       "event_name": "commission_phase_end",
+       "level_name": "info",
+       "source_index": 0,
+       "timestamp_ticks": 22781182751
+      },
+      {
+       "args": [
+        0,
+        2,
+        4,
+        1
+       ],
+       "device_index": 0,
+       "engine_kind": 2,
+       "engine_kind_name": "calibrate",
+       "event_id": 101,
+       "event_name": "commission_phase_start",
+       "level_name": "info",
+       "source_index": 0,
+       "timestamp_ticks": 22781189851
+      },
+      {
+       "args": [
+        0,
+        2,
+        4,
+        0
+       ],
+       "device_index": 0,
+       "engine_kind": 2,
+       "engine_kind_name": "calibrate",
+       "event_id": 102,
+       "event_name": "commission_phase_end",
+       "level_name": "info",
+       "source_index": 0,
+       "timestamp_ticks": 22866123909
+      },
+      {
+       "args": [
+        0,
+        2,
+        16,
+        2
+       ],
+       "device_index": 0,
+       "engine_kind": 2,
+       "engine_kind_name": "calibrate",
+       "event_id": 101,
+       "event_name": "commission_phase_start",
+       "level_name": "info",
+       "source_index": 0,
+       "timestamp_ticks": 22866131009
+      },
+      {
+       "args": [
+        0,
+        2,
+        16,
+        0
+       ],
+       "device_index": 0,
+       "engine_kind": 2,
+       "engine_kind_name": "calibrate",
+       "event_id": 102,
+       "event_name": "commission_phase_end",
+       "level_name": "info",
+       "source_index": 0,
+       "timestamp_ticks": 22909114787
+      },
+      {
+       "args": [
+        0,
+        2,
+        17,
+        3
+       ],
+       "device_index": 0,
+       "engine_kind": 2,
+       "engine_kind_name": "calibrate",
+       "event_id": 101,
+       "event_name": "commission_phase_start",
+       "level_name": "info",
+       "source_index": 0,
+       "timestamp_ticks": 22909118499
+      },
+      {
+       "args": [
+        0,
+        2,
+        17,
+        0
+       ],
+       "device_index": 0,
+       "engine_kind": 2,
+       "engine_kind_name": "calibrate",
+       "event_id": 102,
+       "event_name": "commission_phase_end",
+       "level_name": "info",
+       "source_index": 0,
+       "timestamp_ticks": 22914695439
+      },
+      {
+       "args": [
+        0,
+        2,
+        0,
+        1
+       ],
+       "device_index": 0,
+       "engine_kind": 2,
+       "engine_kind_name": "calibrate",
+       "event_id": 103,
+       "event_name": "commission_engine_terminal",
+       "level_name": "info",
+       "source_index": 0,
+       "timestamp_ticks": 22914699169
+      }
+     ],
+     "phases": [
+      {
+       "caveats": [],
+       "control_detail_samples": 0,
+       "critical_samples": 1,
+       "end_ticks": 22781182751,
+       "phase_id": 1,
+       "phase_name": "AdcCalibrate",
+       "phase_seq": 0,
+       "start_ticks": 22685785575,
+       "status_code": 0,
+       "status_name": "accepted"
+      },
+      {
+       "caveats": [],
+       "control_detail_samples": 0,
+       "critical_samples": 0,
+       "end_ticks": 22866123909,
+       "phase_id": 4,
+       "phase_name": "EncoderCheck",
+       "phase_seq": 1,
+       "start_ticks": 22781189851,
+       "status_code": 0,
+       "status_name": "accepted"
+      },
+      {
+       "caveats": [],
+       "control_detail_samples": 0,
+       "critical_samples": 0,
+       "end_ticks": 22909114787,
+       "phase_id": 16,
+       "phase_name": "Phase16",
+       "phase_seq": 2,
+       "start_ticks": 22866131009,
+       "status_code": 0,
+       "status_name": "accepted"
+      },
+      {
+       "caveats": [],
+       "control_detail_samples": 0,
+       "critical_samples": 1,
+       "end_ticks": 22914695439,
+       "phase_id": 17,
+       "phase_name": "Phase17",
+       "phase_seq": 3,
+       "start_ticks": 22909118499,
+       "status_code": 0,
+       "status_name": "accepted"
+      }
+     ],
+     "result": "accepted",
+     "result_code": 0,
+     "source_index": 0,
+     "start_ticks": 22685781857,
+     "terminal_ticks": 22914699169
+    },
+    {
+     "caveats": [
+      "partial capture: missing engine_terminal",
+      "missing phase_end for ClosedLoopActivation"
+     ],
+     "device_index": 0,
+     "engine_kind": 4,
+     "engine_kind_name": "unknown_4",
+     "engine_seq": 2,
+     "events": [
+      {
+       "args": [
+        0,
+        4,
+        1,
+        2
+       ],
+       "device_index": 0,
+       "engine_kind": 4,
+       "engine_kind_name": "unknown_4",
+       "event_id": 100,
+       "event_name": "commission_engine_start",
+       "level_name": "info",
+       "source_index": 0,
+       "timestamp_ticks": 23835375369
+      },
+      {
+       "args": [
+        0,
+        4,
+        10,
+        0
+       ],
+       "device_index": 0,
+       "engine_kind": 4,
+       "engine_kind_name": "unknown_4",
+       "event_id": 101,
+       "event_name": "commission_phase_start",
+       "level_name": "info",
+       "source_index": 0,
+       "timestamp_ticks": 23835379085
+      }
+     ],
+     "phases": [
+      {
+       "caveats": [
+        "partial capture: missing phase_end for ClosedLoopActivation"
+       ],
+       "control_detail_samples": 416,
+       "critical_samples": 4161,
+       "end_ticks": null,
+       "phase_id": 10,
+       "phase_name": "ClosedLoopActivation",
+       "phase_seq": 0,
+       "start_ticks": 23835379085,
+       "status_code": null,
+       "status_name": null
+      }
+     ],
+     "result": null,
+     "result_code": null,
+     "source_index": 0,
+     "start_ticks": 23835375369,
+     "terminal_ticks": null
+    }
+   ]
+  },
+  "contour_segments": [],
+  "corexy_minus": null,
+  "corexy_plus": null,
+  "devices": [
+   {
+    "critical_source_keys": [
+     [
+      1,
+      0
+     ]
+    ],
+    "decode_errors": 0,
+    "device_index": 0,
+    "frame_counts": {
+     "1": 14865,
+     "2": 1479,
+     "3": 480,
+     "4": 14,
+     "5": 15,
+     "9": 2
+    },
+    "metadata_serial": "490021001451333231353730",
+    "missing_frames": 6610437,
+    "motion_segments": [
+     {
+      "accel_feedforward_flags": 0,
+      "accel_feedforward_gain_range": [
+       0,
+       0
+      ],
+      "accel_feedforward_offset_range": [
+       0,
+       0
+      ],
+      "actual_to_command_abs_median": null,
+      "actual_torque_range": [
+       18,
+       299
+      ],
+      "adc_i0_raw_range": null,
+      "adc_i1_raw_range": null,
+      "boundary_decision": "no_markers",
+      "control_detail_max_gap_s": 0.010215142857142857,
+      "control_detail_samples": 299,
+      "critical_max_gap_s": 0.0011167380952380953,
+      "critical_samples": 2993,
+      "current_authority": null,
+      "current_path_max_gap_s": null,
+      "duration_s": 3.0325328333333332,
+      "event_log_lossless": null,
+      "fitted_error_peak_steps": 24.772622545572858,
+      "fitted_error_rms_steps": 3.0593714325268526,
+      "foc_id_range": null,
+      "foc_iq_range": null,
+      "foc_iux_range": null,
+      "foc_iwy_range": null,
+      "phase_reports": [
+       {
+        "accel_feedforward_nonzero_samples": 0,
+        "accel_feedforward_offset_range": [
+         0,
+         0
+        ],
+        "accel_feedforward_sign_agreement_samples": 0,
+        "accel_feedforward_sign_comparable_samples": 0,
+        "actual_to_target_abs_median": 0.935,
+        "actual_torque_range": [
+         18,
+         294
+        ],
+        "critical_samples": 72,
+        "fitted_error_final_steps": -4.779003510283701,
+        "fitted_error_median_steps": -7.168596163147868,
+        "fitted_error_peak_steps": 24.772622545572858,
+        "fitted_error_rms_steps": 12.80555435328036,
+        "iq_to_actual_abs_median": null,
+        "kinematic_fallback": false,
+        "name": "accel",
+        "phase_boundary_source": "kinematic",
+        "post_discriminator": null,
+        "target_velocity_range": [
+         0,
+         0
+        ],
+        "torque_target_range": [
+         32,
+         299
+        ],
+        "uq_limited_range": [
+         -331,
+         1827
+        ],
+        "uq_to_limit_abs_median": 0.034,
+        "uq_to_limit_abs_peak": 0.063,
+        "velocity_actual_range": [
+         0,
+         84
+        ],
+        "velocity_actual_to_effective_target_abs_median": 0.624,
+        "velocity_effective_target_range": [
+         0,
+         177
+        ],
+        "velocity_error_peak": 147,
+        "velocity_error_rms": 66.04217928297373,
+        "velocity_feedforward_nonzero_samples": 0,
+        "velocity_feedforward_offset_range": [
+         0,
+         0
+        ],
+        "velocity_feedforward_sign_agreement_samples": 0,
+        "velocity_feedforward_sign_comparable_samples": 0,
+        "velocity_ff_clamp_engaged_samples": 0,
+        "velocity_pidin_target_range": [
+         28,
+         161
+        ],
+        "velocity_pidout_target_range": [
+         28,
+         164
+        ],
+        "voltage_rail_samples": 0
+       },
+       {
+        "accel_feedforward_nonzero_samples": 0,
+        "accel_feedforward_offset_range": [
+         0,
+         0
+        ],
+        "accel_feedforward_sign_agreement_samples": 0,
+        "accel_feedforward_sign_comparable_samples": 0,
+        "actual_to_target_abs_median": 1.056,
+        "actual_torque_range": [
+         184,
+         258
+        ],
+        "critical_samples": 3,
+        "fitted_error_final_steps": -8.978945862003002,
+        "fitted_error_median_steps": -7.986479792327032,
+        "fitted_error_peak_steps": 8.978945862003002,
+        "fitted_error_rms_steps": 7.84269958501239,
+        "iq_to_actual_abs_median": null,
+        "kinematic_fallback": false,
+        "name": "cruise",
+        "phase_boundary_source": "kinematic",
+        "post_discriminator": null,
+        "target_velocity_range": [
+         0,
+         0
+        ],
+        "torque_target_range": [
+         232,
+         238
+        ],
+        "uq_limited_range": [
+         746,
+         1061
+        ],
+        "uq_to_limit_abs_median": 0.032,
+        "uq_to_limit_abs_peak": 0.036586206896551725,
+        "velocity_actual_range": [
+         71,
+         72
+        ],
+        "velocity_actual_to_effective_target_abs_median": 0.657,
+        "velocity_effective_target_range": [
+         103,
+         109
+        ],
+        "velocity_error_peak": 38,
+        "velocity_error_rms": 35.4682957019364,
+        "velocity_feedforward_nonzero_samples": 0,
+        "velocity_feedforward_offset_range": [
+         0,
+         0
+        ],
+        "velocity_feedforward_sign_agreement_samples": 0,
+        "velocity_feedforward_sign_comparable_samples": 0,
+        "velocity_ff_clamp_engaged_samples": 0,
+        "velocity_pidin_target_range": null,
+        "velocity_pidout_target_range": null,
+        "voltage_rail_samples": 0
+       },
+       {
+        "accel_feedforward_nonzero_samples": 0,
+        "accel_feedforward_offset_range": [
+         0,
+         0
+        ],
+        "accel_feedforward_sign_agreement_samples": 0,
+        "accel_feedforward_sign_comparable_samples": 0,
+        "actual_to_target_abs_median": 1.009,
+        "actual_torque_range": [
+         93,
+         299
+        ],
+        "critical_samples": 2918,
+        "fitted_error_final_steps": 0.8227924184720905,
+        "fitted_error_median_steps": 0.1380121052670802,
+        "fitted_error_peak_steps": 8.624025315330073,
+        "fitted_error_rms_steps": 2.3432707816484784,
+        "iq_to_actual_abs_median": null,
+        "kinematic_fallback": false,
+        "name": "decel",
+        "phase_boundary_source": "kinematic",
+        "post_discriminator": null,
+        "target_velocity_range": [
+         0,
+         0
+        ],
+        "torque_target_range": [
+         142,
+         261
+        ],
+        "uq_limited_range": [
+         149,
+         2076
+        ],
+        "uq_to_limit_abs_median": 0.037,
+        "uq_to_limit_abs_peak": 0.07158620689655172,
+        "velocity_actual_range": [
+         67,
+         83
+        ],
+        "velocity_actual_to_effective_target_abs_median": 1.0,
+        "velocity_effective_target_range": [
+         51,
+         108
+        ],
+        "velocity_error_peak": 41,
+        "velocity_error_rms": 11.897753803939793,
+        "velocity_feedforward_nonzero_samples": 0,
+        "velocity_feedforward_offset_range": [
+         0,
+         0
+        ],
+        "velocity_feedforward_sign_agreement_samples": 0,
+        "velocity_feedforward_sign_comparable_samples": 0,
+        "velocity_ff_clamp_engaged_samples": 0,
+        "velocity_pidin_target_range": [
+         51,
+         100
+        ],
+        "velocity_pidout_target_range": [
+         53,
+         100
+        ],
+        "voltage_rail_samples": 0
+       },
+       {
+        "accel_feedforward_nonzero_samples": 0,
+        "accel_feedforward_offset_range": [
+         0,
+         0
+        ],
+        "accel_feedforward_sign_agreement_samples": 0,
+        "accel_feedforward_sign_comparable_samples": 0,
+        "actual_to_target_abs_median": 0.964,
+        "actual_torque_range": [
+         -163,
+         178
+        ],
+        "critical_samples": 402,
+        "fitted_error_final_steps": 21.622850066753017,
+        "fitted_error_median_steps": 21.622850066753017,
+        "fitted_error_peak_steps": 45.645451857722946,
+        "fitted_error_rms_steps": 25.653155701191892,
+        "iq_to_actual_abs_median": null,
+        "kinematic_fallback": false,
+        "name": "post_0_500ms",
+        "phase_boundary_source": "kinematic",
+        "post_discriminator": "loop_active",
+        "target_velocity_range": [
+         0,
+         0
+        ],
+        "torque_target_range": [
+         -120,
+         172
+        ],
+        "uq_limited_range": [
+         -873,
+         990
+        ],
+        "uq_to_limit_abs_median": 0.007,
+        "uq_to_limit_abs_peak": 0.03413793103448276,
+        "velocity_actual_range": [
+         -4,
+         71
+        ],
+        "velocity_actual_to_effective_target_abs_median": 0.25,
+        "velocity_effective_target_range": [
+         -99,
+         48
+        ],
+        "velocity_error_peak": 156,
+        "velocity_error_rms": 37.329579590959916,
+        "velocity_feedforward_nonzero_samples": 0,
+        "velocity_feedforward_offset_range": [
+         0,
+         0
+        ],
+        "velocity_feedforward_sign_agreement_samples": 0,
+        "velocity_feedforward_sign_comparable_samples": 0,
+        "velocity_ff_clamp_engaged_samples": 0,
+        "velocity_pidin_target_range": [
+         -86,
+         4
+        ],
+        "velocity_pidout_target_range": [
+         -86,
+         4
+        ],
+        "voltage_rail_samples": 0
+       }
+      ],
+      "segment_index": 0,
+      "source_key": [
+       1,
+       0
+      ],
+      "start_s": 6.1749651666666665,
+      "step_delta": -24158,
+      "torque_command_range": [
+       73,
+       281
+      ],
+      "torque_command_saturated_samples": 0,
+      "torque_target_range": [
+       32,
+       299
+      ],
+      "trace_gap_suspect": false,
+      "uq_limited_range": [
+       -331,
+       2076
+      ],
+      "voltage_rail_samples": 0
+     },
+     {
+      "accel_feedforward_flags": 0,
+      "accel_feedforward_gain_range": [
+       0,
+       0
+      ],
+      "accel_feedforward_offset_range": [
+       0,
+       0
+      ],
+      "actual_to_command_abs_median": null,
+      "actual_torque_range": [
+       -268,
+       274
+      ],
+      "adc_i0_raw_range": null,
+      "adc_i1_raw_range": null,
+      "boundary_decision": "no_markers",
+      "control_detail_max_gap_s": 0.010245690476190476,
+      "control_detail_samples": 328,
+      "critical_max_gap_s": 0.0011333809523809523,
+      "critical_samples": 3277,
+      "current_authority": null,
+      "current_path_max_gap_s": null,
+      "duration_s": 3.3204655476190474,
+      "event_log_lossless": null,
+      "fitted_error_peak_steps": 67.62235150842753,
+      "fitted_error_rms_steps": 8.837454073384864,
+      "foc_id_range": null,
+      "foc_iq_range": null,
+      "foc_iux_range": null,
+      "foc_iwy_range": null,
+      "phase_reports": [
+       {
+        "accel_feedforward_nonzero_samples": 0,
+        "accel_feedforward_offset_range": [
+         0,
+         0
+        ],
+        "accel_feedforward_sign_agreement_samples": 0,
+        "accel_feedforward_sign_comparable_samples": 0,
+        "actual_to_target_abs_median": 0.844,
+        "actual_torque_range": [
+         -237,
+         -47
+        ],
+        "critical_samples": 35,
+        "fitted_error_final_steps": 58.274318509469595,
+        "fitted_error_median_steps": 46.94735124264844,
+        "fitted_error_peak_steps": 58.73120327890865,
+        "fitted_error_rms_steps": 42.2053787204262,
+        "iq_to_actual_abs_median": null,
+        "kinematic_fallback": false,
+        "name": "accel",
+        "phase_boundary_source": "kinematic",
+        "post_discriminator": null,
+        "target_velocity_range": [
+         0,
+         0
+        ],
+        "torque_target_range": [
+         -247,
+         -69
+        ],
+        "uq_limited_range": [
+         -2416,
+         544
+        ],
+        "uq_to_limit_abs_median": 0.026,
+        "uq_to_limit_abs_peak": 0.0833103448275862,
+        "velocity_actual_range": [
+         -94,
+         1
+        ],
+        "velocity_actual_to_effective_target_abs_median": 0.181,
+        "velocity_effective_target_range": [
+         -154,
+         3
+        ],
+        "velocity_error_peak": 95,
+        "velocity_error_rms": 60.74231285873606,
+        "velocity_feedforward_nonzero_samples": 0,
+        "velocity_feedforward_offset_range": [
+         0,
+         0
+        ],
+        "velocity_feedforward_sign_agreement_samples": 0,
+        "velocity_feedforward_sign_comparable_samples": 0,
+        "velocity_ff_clamp_engaged_samples": 0,
+        "velocity_pidin_target_range": [
+         -156,
+         1
+        ],
+        "velocity_pidout_target_range": [
+         -152,
+         1
+        ],
+        "voltage_rail_samples": 0
+       },
+       {
+        "accel_feedforward_nonzero_samples": 0,
+        "accel_feedforward_offset_range": [
+         0,
+         0
+        ],
+        "accel_feedforward_sign_agreement_samples": 0,
+        "accel_feedforward_sign_comparable_samples": 0,
+        "actual_to_target_abs_median": 0.894,
+        "actual_torque_range": [
+         -268,
+         -121
+        ],
+        "critical_samples": 23,
+        "fitted_error_final_steps": 57.04572592796467,
+        "fitted_error_median_steps": 59.85319269862521,
+        "fitted_error_peak_steps": 67.62235150842753,
+        "fitted_error_rms_steps": 59.30319566660356,
+        "iq_to_actual_abs_median": null,
+        "kinematic_fallback": false,
+        "name": "cruise",
+        "phase_boundary_source": "kinematic",
+        "post_discriminator": null,
+        "target_velocity_range": [
+         0,
+         0
+        ],
+        "torque_target_range": [
+         -285,
+         -151
+        ],
+        "uq_limited_range": [
+         -2702,
+         -1247
+        ],
+        "uq_to_limit_abs_median": 0.062,
+        "uq_to_limit_abs_peak": 0.09317241379310345,
+        "velocity_actual_range": [
+         -138,
+         -97
+        ],
+        "velocity_actual_to_effective_target_abs_median": 0.818,
+        "velocity_effective_target_range": [
+         -189,
+         -113
+        ],
+        "velocity_error_peak": 84,
+        "velocity_error_rms": 46.518346076995584,
+        "velocity_feedforward_nonzero_samples": 0,
+        "velocity_feedforward_offset_range": [
+         0,
+         0
+        ],
+        "velocity_feedforward_sign_agreement_samples": 0,
+        "velocity_feedforward_sign_comparable_samples": 0,
+        "velocity_ff_clamp_engaged_samples": 0,
+        "velocity_pidin_target_range": [
+         -171,
+         -122
+        ],
+        "velocity_pidout_target_range": [
+         -171,
+         -119
+        ],
+        "voltage_rail_samples": 0
+       },
+       {
+        "accel_feedforward_nonzero_samples": 0,
+        "accel_feedforward_offset_range": [
+         0,
+         0
+        ],
+        "accel_feedforward_sign_agreement_samples": 0,
+        "accel_feedforward_sign_comparable_samples": 0,
+        "actual_to_target_abs_median": 1.006,
+        "actual_torque_range": [
+         -228,
+         274
+        ],
+        "critical_samples": 3219,
+        "fitted_error_final_steps": 8.519424051562964,
+        "fitted_error_median_steps": -1.137718223995762,
+        "fitted_error_peak_steps": 59.81233573549616,
+        "fitted_error_rms_steps": 5.917060885323162,
+        "iq_to_actual_abs_median": null,
+        "kinematic_fallback": false,
+        "name": "decel",
+        "phase_boundary_source": "kinematic",
+        "post_discriminator": null,
+        "target_velocity_range": [
+         0,
+         0
+        ],
+        "torque_target_range": [
+         -225,
+         273
+        ],
+        "uq_limited_range": [
+         -2240,
+         2229
+        ],
+        "uq_to_limit_abs_median": 0.037,
+        "uq_to_limit_abs_peak": 0.07724137931034483,
+        "velocity_actual_range": [
+         -133,
+         90
+        ],
+        "velocity_actual_to_effective_target_abs_median": 0.962,
+        "velocity_effective_target_range": [
+         -157,
+         191
+        ],
+        "velocity_error_peak": 171,
+        "velocity_error_rms": 20.465209266155792,
+        "velocity_feedforward_nonzero_samples": 0,
+        "velocity_feedforward_offset_range": [
+         0,
+         0
+        ],
+        "velocity_feedforward_sign_agreement_samples": 0,
+        "velocity_feedforward_sign_comparable_samples": 0,
+        "velocity_ff_clamp_engaged_samples": 0,
+        "velocity_pidin_target_range": [
+         -113,
+         175
+        ],
+        "velocity_pidout_target_range": [
+         -109,
+         178
+        ],
+        "voltage_rail_samples": 0
+       },
+       {
+        "accel_feedforward_nonzero_samples": 0,
+        "accel_feedforward_offset_range": [
+         0,
+         0
+        ],
+        "accel_feedforward_sign_agreement_samples": 0,
+        "accel_feedforward_sign_comparable_samples": 0,
+        "actual_to_target_abs_median": 1.457,
+        "actual_torque_range": [
+         -66,
+         185
+        ],
+        "critical_samples": 409,
+        "fitted_error_final_steps": 22.878627167148807,
+        "fitted_error_median_steps": 24.53921528255887,
+        "fitted_error_peak_steps": 42.12191297511163,
+        "fitted_error_rms_steps": 26.699002360636438,
+        "iq_to_actual_abs_median": null,
+        "kinematic_fallback": false,
+        "name": "post_0_500ms",
+        "phase_boundary_source": "kinematic",
+        "post_discriminator": "loop_active",
+        "target_velocity_range": [
+         0,
+         0
+        ],
+        "torque_target_range": [
+         -35,
+         127
+        ],
+        "uq_limited_range": [
+         -779,
+         1027
+        ],
+        "uq_to_limit_abs_median": 0.006,
+        "uq_to_limit_abs_peak": 0.03541379310344828,
+        "velocity_actual_range": [
+         -3,
+         80
+        ],
+        "velocity_actual_to_effective_target_abs_median": 0.0,
+        "velocity_effective_target_range": [
+         -74,
+         22
+        ],
+        "velocity_error_peak": 118,
+        "velocity_error_rms": 24.206931860982493,
+        "velocity_feedforward_nonzero_samples": 0,
+        "velocity_feedforward_offset_range": [
+         0,
+         0
+        ],
+        "velocity_feedforward_sign_agreement_samples": 0,
+        "velocity_feedforward_sign_comparable_samples": 0,
+        "velocity_ff_clamp_engaged_samples": 0,
+        "velocity_pidin_target_range": [
+         -49,
+         3
+        ],
+        "velocity_pidout_target_range": [
+         -49,
+         3
+        ],
+        "voltage_rail_samples": 0
+       }
+      ],
+      "segment_index": 1,
+      "source_key": [
+       1,
+       0
+      ],
+      "start_s": 9.615557452380953,
+      "step_delta": -24478,
+      "torque_command_range": [
+       -259,
+       254
+      ],
+      "torque_command_saturated_samples": 0,
+      "torque_target_range": [
+       -285,
+       273
+      ],
+      "trace_gap_suspect": false,
+      "uq_limited_range": [
+       -2702,
+       2229
+      ],
+      "voltage_rail_samples": 0
+     },
+     {
+      "accel_feedforward_flags": 0,
+      "accel_feedforward_gain_range": [
+       0,
+       0
+      ],
+      "accel_feedforward_offset_range": [
+       0,
+       0
+      ],
+      "actual_to_command_abs_median": null,
+      "actual_torque_range": [
+       -755,
+       181
+      ],
+      "adc_i0_raw_range": null,
+      "adc_i1_raw_range": null,
+      "boundary_decision": "no_markers",
+      "control_detail_max_gap_s": 0.5937326904761905,
+      "control_detail_samples": 14,
+      "critical_max_gap_s": 0.015229642857142857,
+      "critical_samples": 216,
+      "current_authority": null,
+      "current_path_max_gap_s": null,
+      "duration_s": 0.7318038095238095,
+      "event_log_lossless": null,
+      "fitted_error_peak_steps": 230.80732655588417,
+      "fitted_error_rms_steps": 77.4630552833097,
+      "foc_id_range": null,
+      "foc_iq_range": null,
+      "foc_iux_range": null,
+      "foc_iwy_range": null,
+      "phase_reports": [
+       {
+        "accel_feedforward_nonzero_samples": 0,
+        "accel_feedforward_offset_range": [
+         0,
+         0
+        ],
+        "accel_feedforward_sign_agreement_samples": 0,
+        "accel_feedforward_sign_comparable_samples": 0,
+        "actual_to_target_abs_median": 0.872,
+        "actual_torque_range": [
+         -755,
+         0
+        ],
+        "critical_samples": 118,
+        "fitted_error_final_steps": -44.82668539209408,
+        "fitted_error_median_steps": -33.230507556105294,
+        "fitted_error_peak_steps": 62.55246005457593,
+        "fitted_error_rms_steps": 35.18990118936725,
+        "iq_to_actual_abs_median": null,
+        "kinematic_fallback": false,
+        "name": "accel",
+        "phase_boundary_source": "kinematic",
+        "post_discriminator": null,
+        "target_velocity_range": [
+         -27,
+         0
+        ],
+        "torque_target_range": [
+         -933,
+         13
+        ],
+        "uq_limited_range": [
+         -8105,
+         179
+        ],
+        "uq_to_limit_abs_median": 0.054,
+        "uq_to_limit_abs_peak": 0.27948275862068966,
+        "velocity_actual_range": [
+         -554,
+         0
+        ],
+        "velocity_actual_to_effective_target_abs_median": 0.652,
+        "velocity_effective_target_range": [
+         -668,
+         34
+        ],
+        "velocity_error_peak": 438,
+        "velocity_error_rms": 175.67443887650893,
+        "velocity_feedforward_nonzero_samples": 117,
+        "velocity_feedforward_offset_range": [
+         -1071,
+         0
+        ],
+        "velocity_feedforward_sign_agreement_samples": 113,
+        "velocity_feedforward_sign_comparable_samples": 113,
+        "velocity_ff_clamp_engaged_samples": 0,
+        "velocity_pidin_target_range": [
+         -657,
+         3
+        ],
+        "velocity_pidout_target_range": [
+         -99,
+         157
+        ],
+        "voltage_rail_samples": 0
+       },
+       {
+        "accel_feedforward_nonzero_samples": 0,
+        "accel_feedforward_offset_range": [
+         0,
+         0
+        ],
+        "accel_feedforward_sign_agreement_samples": 0,
+        "accel_feedforward_sign_comparable_samples": 0,
+        "actual_to_target_abs_median": 0.997,
+        "actual_torque_range": [
+         -475,
+         -270
+        ],
+        "critical_samples": 59,
+        "fitted_error_final_steps": 1.1602395145814626,
+        "fitted_error_median_steps": 115.46354628228801,
+        "fitted_error_peak_steps": 230.80732655588417,
+        "fitted_error_rms_steps": 115.71221741281303,
+        "iq_to_actual_abs_median": null,
+        "kinematic_fallback": false,
+        "name": "cruise",
+        "phase_boundary_source": "kinematic",
+        "post_discriminator": null,
+        "target_velocity_range": [
+         -32,
+         -28
+        ],
+        "torque_target_range": [
+         -605,
+         -293
+        ],
+        "uq_limited_range": [
+         -9669,
+         -8005
+        ],
+        "uq_to_limit_abs_median": 0.307,
+        "uq_to_limit_abs_peak": 0.33341379310344826,
+        "velocity_actual_range": [
+         -750,
+         -588
+        ],
+        "velocity_actual_to_effective_target_abs_median": 1.007,
+        "velocity_effective_target_range": [
+         -767,
+         -647
+        ],
+        "velocity_error_peak": 103,
+        "velocity_error_rms": 28.391930101971834,
+        "velocity_feedforward_nonzero_samples": 59,
+        "velocity_feedforward_offset_range": [
+         -1300,
+         -1125
+        ],
+        "velocity_feedforward_sign_agreement_samples": 59,
+        "velocity_feedforward_sign_comparable_samples": 59,
+        "velocity_ff_clamp_engaged_samples": 0,
+        "velocity_pidin_target_range": null,
+        "velocity_pidout_target_range": null,
+        "voltage_rail_samples": 0
+       },
+       {
+        "accel_feedforward_nonzero_samples": 0,
+        "accel_feedforward_offset_range": [
+         0,
+         0
+        ],
+        "accel_feedforward_sign_agreement_samples": 0,
+        "accel_feedforward_sign_comparable_samples": 0,
+        "actual_to_target_abs_median": 0.227,
+        "actual_torque_range": [
+         -157,
+         181
+        ],
+        "critical_samples": 39,
+        "fitted_error_final_steps": -28.881924573394713,
+        "fitted_error_median_steps": -76.68556732711443,
+        "fitted_error_peak_steps": 159.7935431421553,
+        "fitted_error_rms_steps": 96.07967156783613,
+        "iq_to_actual_abs_median": null,
+        "kinematic_fallback": false,
+        "name": "decel",
+        "phase_boundary_source": "kinematic",
+        "post_discriminator": null,
+        "target_velocity_range": [
+         -30,
+         -1
+        ],
+        "torque_target_range": [
+         -104,
+         328
+        ],
+        "uq_limited_range": [
+         -8027,
+         206
+        ],
+        "uq_to_limit_abs_median": 0.085,
+        "uq_to_limit_abs_peak": 0.27679310344827585,
+        "velocity_actual_range": [
+         -731,
+         -53
+        ],
+        "velocity_actual_to_effective_target_abs_median": 2.146,
+        "velocity_effective_target_range": [
+         -583,
+         -3
+        ],
+        "velocity_error_peak": 372,
+        "velocity_error_rms": 192.36883643347545,
+        "velocity_feedforward_nonzero_samples": 39,
+        "velocity_feedforward_offset_range": [
+         -1206,
+         -26
+        ],
+        "velocity_feedforward_sign_agreement_samples": 39,
+        "velocity_feedforward_sign_comparable_samples": 39,
+        "velocity_ff_clamp_engaged_samples": 0,
+        "velocity_pidin_target_range": [
+         -244,
+         -75
+        ],
+        "velocity_pidout_target_range": [
+         71,
+         514
+        ],
+        "voltage_rail_samples": 0
+       }
+      ],
+      "segment_index": 2,
+      "source_key": [
+       1,
+       0
+      ],
+      "start_s": 13.351079476190476,
+      "step_delta": 47920,
+      "torque_command_range": [
+       -916,
+       252
+      ],
+      "torque_command_saturated_samples": 0,
+      "torque_target_range": [
+       -933,
+       328
+      ],
+      "trace_gap_suspect": true,
+      "uq_limited_range": [
+       -9669,
+       206
+      ],
+      "voltage_rail_samples": 0
+     }
+    ],
+    "multiple_motion_sources": false,
+    "product": "FOCI OpenFFBoard (trace)",
+    "ranges": {
+     "accel_ff_flags": [
+      0,
+      0
+     ],
+     "accel_ff_gain": [
+      0,
+      0
+     ],
+     "accel_ff_offset": [
+      0,
+      0
+     ],
+     "actual_torque": [
+      -755,
+      274
+     ],
+     "position_error": [
+      -545519,
+      555
+     ],
+     "torque_target": [
+      -933,
+      328
+     ],
+     "ud": [
+      -2662,
+      1971
+     ],
+     "ud_delta": [
+      -1456,
+      1309
+     ],
+     "ud_limited": [
+      -2353,
+      2131
+     ],
+     "uq": [
+      -9952,
+      2163
+     ],
+     "uq_delta": [
+      -1271,
+      1389
+     ],
+     "uq_limited": [
+      -9669,
+      2229
+     ],
+     "velocity_error": [
+      -438,
+      372
+     ]
+    },
+    "sequence_gaps": {
+     "6610437": 1
+    },
+    "serial": "490021001451333231353730",
+    "source_labels": [
+     "board=board",
+     "USB=usb",
+     "Klipper=klipper",
+     "FOCI[0]=channel0"
+    ],
+    "status_deltas": {
+     "clipping_flags": 0,
+     "dropped_event_log_count": 0,
+     "dropped_motion_sample_count": 0,
+     "endpoint_not_ready_count": 178620,
+     "klipper_rx_queue_depth": 0,
+     "spi_error_count": 0,
+     "status_flags": 0,
+     "status_interrupt_count": 0,
+     "suppressed_status_change_count": 133,
+     "usb_trace_queue_high_water": 0,
+     "watchdog_or_step_overrun_count": 0
+    },
+    "steady_after_s": 10.0,
+    "steady_samples": 7683,
+    "usb_path": "001-60",
+    "voltage_limited_samples": 3521
+   }
+  ],
+  "tracking_lag": {
+   "budgets": [],
+   "refused": "protocol 20 predates the chip position error",
+   "segments": [],
+   "skipped": []
+  },
+  "truncated_tail_bytes": 122
+ }
+}
