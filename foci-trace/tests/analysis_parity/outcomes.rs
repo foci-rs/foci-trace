@@ -1,0 +1,172 @@
+//! The required outcome set, the stage that owns each outcome, and the Rust-side predicates.
+
+use std::collections::BTreeSet;
+use std::sync::LazyLock;
+
+use foci_trace_analysis::{CaptureEvent, Report};
+
+/// Protocol versions whose frames the corpus must show (inclusive range).
+const FRAME_VERSIONS: std::ops::RangeInclusive<u8> = 20..=25;
+
+/// Frame type names and their wire type numbers, as the golden's `outcomes` spells them. Every
+/// type decodes in every version of [`FRAME_VERSIONS`] (the `synth-v2N-all-types` fixtures show
+/// each one).
+const FRAME_TYPES: &[(&str, u8)] = &[
+    ("critical", 1),
+    ("control_detail", 2),
+    ("status", 3),
+    ("event", 4),
+    ("metadata", 5),
+    ("current_path", 6),
+    ("control_state", 10),
+];
+
+/// Outcomes that are not per-frame-type.
+const FIXED_OUTCOMES: &[&str] = &[
+    "marker_accepted",
+    "marker_rejected_invalid_transition",
+    "marker_rejected_same_class",
+    "marker_rejected_chain_gap",
+    "marker_rejected_drop_flag",
+    "marker_rejected_no_status_before",
+    "marker_rejected_no_status_after",
+    "marker_rejected_dropped_count_changed",
+    "marker_rejected_class_regression",
+    "event_log_lossless",
+    "event_log_lossy",
+    "commissioning_complete",
+    "commissioning_partial",
+    "contour_paired",
+    "tracking_lag_segment",
+    "tracking_lag_skip_few_valid_frames",
+    "tracking_lag_skip_short_window",
+    "tracking_lag_skip_boundary",
+    "tracking_lag_skip_gap",
+    "sampler_budget_bracketed",
+    "sampler_budget_unbracketed_reboot",
+    "sampler_budget_unbracketed_no_status_before",
+    "sampler_budget_unbracketed_no_status_after",
+    "multi_boot",
+    "velocity_tracking_present",
+    "velocity_tracking_absent",
+    "current_path",
+    "decode_errors",
+    "truncated_tail",
+];
+
+/// Every outcome the fixtures' `covers` lists must jointly show.
+pub static REQUIRED_OUTCOMES: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
+    let frames = FRAME_VERSIONS.flat_map(|version| {
+        FRAME_TYPES
+            .iter()
+            .map(move |(name, _)| format!("frame_v{version}_{name}"))
+    });
+    FIXED_OUTCOMES
+        .iter()
+        .map(|name| (*name).to_string())
+        .chain(frames)
+        .collect()
+});
+
+/// The task whose output an outcome depends on; an outcome is enforced once its stage is ported.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    /// Ingest and device-level fields.
+    Ingest,
+    /// Segments, metrics, phase bounds and phase reports.
+    Phases,
+    /// Tracking lag and the sampler budget.
+    TrackingLag,
+    /// Commissioning runs.
+    Commissioning,
+    /// Paired CoreXY contours.
+    Contour,
+}
+
+/// The stage that owns `outcome`, or `None` for a name outside [`REQUIRED_OUTCOMES`].
+pub fn stage_of(outcome: &str) -> Option<Stage> {
+    if !REQUIRED_OUTCOMES.contains(outcome) {
+        return None;
+    }
+    Some(if outcome.starts_with("frame_v") {
+        Stage::Ingest
+    } else if outcome.starts_with("marker_")
+        || outcome.starts_with("event_log_")
+        || outcome.starts_with("velocity_tracking_")
+    {
+        Stage::Phases
+    } else if outcome.starts_with("tracking_lag_") || outcome.starts_with("sampler_budget_") {
+        Stage::TrackingLag
+    } else if outcome.starts_with("commissioning_") {
+        Stage::Commissioning
+    } else if outcome == "contour_paired" {
+        Stage::Contour
+    } else {
+        Stage::Ingest
+    })
+}
+
+/// What the predicates read: the Rust report plus the decoded frames the report was built from.
+pub struct RustFacts<'a> {
+    /// The Rust report.
+    pub report: &'a Report,
+    /// `(protocol version, frame type)` of every decoded frame.
+    pub frame_kinds: BTreeSet<(u8, u8)>,
+    /// True when some device shows more than one boot id.
+    pub multi_boot: bool,
+}
+
+impl<'a> RustFacts<'a> {
+    /// Collect the facts from the events that produced `report`.
+    pub fn new(report: &'a Report, events: &[CaptureEvent]) -> Self {
+        let mut frame_kinds = BTreeSet::new();
+        let mut boots: std::collections::BTreeMap<u16, BTreeSet<u32>> = Default::default();
+        for event in events {
+            if let CaptureEvent::Frame { device, frame, .. } = event {
+                let header = &frame.header;
+                frame_kinds.insert((header.protocol_version, header.frame_type));
+                boots.entry(*device).or_default().insert(header.boot_id);
+            }
+        }
+        let multi_boot = boots.values().any(|ids| ids.len() > 1);
+        Self {
+            report,
+            frame_kinds,
+            multi_boot,
+        }
+    }
+
+    fn frames_of_type(&self, frame_type: u8) -> u64 {
+        self.report
+            .devices
+            .iter()
+            .map(|device| device.frame_counts.get(&frame_type).copied().unwrap_or(0))
+            .sum()
+    }
+}
+
+/// Whether the Rust report shows `outcome`; `None` while no predicate exists for its stage.
+pub fn rust_shows(outcome: &str, facts: &RustFacts) -> Option<bool> {
+    if let Some(rest) = outcome.strip_prefix("frame_v") {
+        let (version, name) = rest.split_once('_')?;
+        let version: u8 = version.parse().ok()?;
+        let (_, frame_type) = FRAME_TYPES.iter().find(|(known, _)| *known == name)?;
+        return Some(
+            facts.frame_kinds.contains(&(version, *frame_type))
+                && facts.frames_of_type(*frame_type) > 0,
+        );
+    }
+    match outcome {
+        "current_path" => Some(facts.frames_of_type(6) > 0),
+        "decode_errors" => Some(
+            facts
+                .report
+                .devices
+                .iter()
+                .any(|device| device.decode_errors > 0),
+        ),
+        "truncated_tail" => Some(facts.report.truncated_tail_bytes > 0),
+        "multi_boot" => Some(facts.multi_boot),
+        _ => None,
+    }
+}

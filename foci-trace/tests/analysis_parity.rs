@@ -1,10 +1,334 @@
 //! Parity of the Rust analysis against the Python reference goldens.
+//!
+//! Every fixture in `tests/corpus/analysis/fixtures.toml` is loaded through
+//! `events::capture_events`, analyzed with its configuration, and either compared with its golden
+//! under `rules.toml` or checked for the expected `AnalysisError`. Sections and outcomes that a
+//! later stage has not ported yet are skipped through [`PORTED_SECTIONS`] and
+//! [`PORTED_OUTCOME_STAGES`]; each stage task extends them, and the final task deletes both.
 
 #[path = "analysis_parity/compare.rs"]
 mod compare;
+#[path = "analysis_parity/golden.rs"]
+mod golden;
+#[path = "analysis_parity/manifest.rs"]
+mod manifest;
+#[path = "analysis_parity/mapping.rs"]
+mod mapping;
+#[path = "analysis_parity/outcomes.rs"]
+mod outcomes;
 
+use std::collections::BTreeSet;
+use std::fs::File;
+use std::io::BufReader;
 use std::path::PathBuf;
 
+use compare::{Mismatch, Rules, diff};
+use foci_trace::events::capture_events;
+use foci_trace_analysis::{AnalysisError, CaptureEvent, analyze};
+use foci_trace_capture::CaptureReader;
+use manifest::{Allow, Expect, Fixture, Manifest};
+use outcomes::{REQUIRED_OUTCOMES, RustFacts, Stage};
+use serde_json::Value;
+
+/// Golden path patterns (from `rules.toml`) that the Rust report already produces. A golden
+/// field outside these is checked for a rule but not compared.
+const PORTED_SECTIONS: &[&str] = &[
+    "report.truncated_tail_bytes",
+    "report.devices[].device_index",
+    "report.devices[].usb_path",
+    "report.devices[].product",
+    "report.devices[].serial",
+    "report.devices[].metadata_serial",
+    "report.devices[].source_labels",
+    "report.devices[].critical_source_keys",
+    "report.devices[].multiple_motion_sources",
+    "report.devices[].frame_counts.*",
+    "report.devices[].missing_frames",
+    "report.devices[].sequence_gaps.*",
+    "report.devices[].status_deltas.*",
+    "report.devices[].steady_after_s",
+    "report.devices[].steady_samples",
+    "report.devices[].voltage_limited_samples",
+    "report.devices[].ranges.*",
+    "report.devices[].decode_errors",
+];
+
+/// Hand-written expectation pointers the Rust report already answers.
+const PORTED_EXPECTATION_PREFIXES: &[&str] = &["/devices/"];
+
+/// Stages whose outcomes are enforced in `covers`.
+const PORTED_OUTCOME_STAGES: &[Stage] = &[Stage::Ingest];
+
+/// True once the selector errors are produced by `analyze` (the contour stage).
+const SELECTOR_ERRORS_PORTED: bool = false;
+
+fn corpus_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tests/corpus/analysis")
+}
+
 fn rules_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tests/corpus/analysis/rules.toml")
+    corpus_dir().join("rules.toml")
+}
+
+fn load_events(fixture: &Fixture) -> Vec<CaptureEvent> {
+    let path = corpus_dir().join(&fixture.capture);
+    let file = File::open(&path).unwrap_or_else(|e| panic!("open {}: {e}", path.display()));
+    let reader = CaptureReader::new(BufReader::new(file)).expect("capture header");
+    capture_events(reader)
+        .collect::<Result<_, _>>()
+        .unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
+}
+
+fn load_golden(fixture: &Fixture) -> Value {
+    let path = corpus_dir().join(fixture.golden_path());
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    serde_json::from_str(&text).expect("golden parses")
+}
+
+/// The manifest name of an analysis error, as `expect = { error = .. }` spells it.
+fn error_kind(error: &AnalysisError) -> &'static str {
+    match error {
+        AnalysisError::UnsupportedProtocol { .. } => "unsupported_protocol",
+        AnalysisError::SelectorNoMatch(_) => "selector_no_match",
+        AnalysisError::SelectorAmbiguous(_) => "selector_ambiguous",
+    }
+}
+
+/// Reject a `covers` name that is not in [`REQUIRED_OUTCOMES`].
+fn validate_outcome_names(covers: &[String]) -> Result<(), String> {
+    match covers
+        .iter()
+        .find(|name| !REQUIRED_OUTCOMES.contains(*name))
+    {
+        Some(name) => Err(format!("unknown outcome name {name:?}")),
+        None => Ok(()),
+    }
+}
+
+/// Failures of the union of all `covers` lists against [`REQUIRED_OUTCOMES`].
+fn union_failures(manifest: &Manifest) -> Vec<String> {
+    let union: BTreeSet<String> = manifest
+        .fixture
+        .iter()
+        .flat_map(|f| f.covers.clone())
+        .collect();
+    let missing = REQUIRED_OUTCOMES
+        .difference(&union)
+        .cloned()
+        .collect::<Vec<_>>();
+    let extra = union
+        .difference(&REQUIRED_OUTCOMES)
+        .cloned()
+        .collect::<Vec<_>>();
+    let mut failures = Vec::new();
+    if !missing.is_empty() {
+        failures.push(format!("required outcomes no fixture covers: {missing:?}"));
+    }
+    if !extra.is_empty() {
+        failures.push(format!(
+            "covered outcomes outside the required set: {extra:?}"
+        ));
+    }
+    failures
+}
+
+/// Resolve parity mismatches against the allowances of one fixture.
+///
+/// An allowance removes the mismatches of its field only when the Rust value equals its
+/// `rust_expected` exactly; an allowance that matches nothing is stale and fails.
+fn apply_allows(
+    fixture: &str,
+    mismatches: Vec<Mismatch>,
+    allows: &[Allow],
+    ported: &Rules,
+) -> Vec<String> {
+    let mine: Vec<&Allow> = allows
+        .iter()
+        .filter(|allow| allow.fixture == fixture)
+        .collect();
+    let mut used = vec![false; mine.len()];
+    let mut failures = Vec::new();
+    for mismatch in mismatches {
+        match mine.iter().position(|allow| allow.field == mismatch.path) {
+            Some(index) if mine[index].rust_expected == mismatch.rust => used[index] = true,
+            Some(index) => {
+                used[index] = true;
+                failures.push(format!(
+                    "{fixture}: {} allowed as {} ({}) but Rust has {}",
+                    mismatch.path, mine[index].rust_expected, mine[index].reason, mismatch.rust
+                ));
+            }
+            None => failures.push(format!("{fixture}: {}: {}", mismatch.path, mismatch.detail)),
+        }
+    }
+    for (allow, used) in mine.iter().zip(used) {
+        if !used && ported.lookup(&allow.field).is_some() {
+            failures.push(format!("{fixture}: stale allowance for {}", allow.field));
+        }
+    }
+    failures
+}
+
+fn coverage_failures(fixture: &Fixture, golden: &Value, facts: Option<&RustFacts>) -> Vec<String> {
+    let mut failures = Vec::new();
+    if let Err(message) = validate_outcome_names(&fixture.covers) {
+        return vec![format!("{}: {message}", fixture.name)];
+    }
+    for name in &fixture.covers {
+        let stage = outcomes::stage_of(name).expect("validated name");
+        if !PORTED_OUTCOME_STAGES.contains(&stage) {
+            continue;
+        }
+        if golden["outcomes"].is_object() && golden["outcomes"][name].as_u64().unwrap_or(0) == 0 {
+            failures.push(format!("{}: golden shows no {name}", fixture.name));
+        }
+        let shown = facts.and_then(|facts| outcomes::rust_shows(name, facts));
+        match shown {
+            Some(true) => {}
+            Some(false) => failures.push(format!("{}: Rust report shows no {name}", fixture.name)),
+            None => failures.push(format!("{}: no Rust predicate for {name}", fixture.name)),
+        }
+    }
+    failures
+}
+
+fn fixture_failures(fixture: &Fixture, rules: &Rules, manifest: &Manifest) -> Vec<String> {
+    let golden = load_golden(fixture);
+    let events = load_events(fixture);
+    let result = analyze(events.clone(), &fixture.config());
+    let mut failures = Vec::new();
+    match (&fixture.expect, &result) {
+        (Expect::Error { error }, Err(actual)) => {
+            if error_kind(actual) != error {
+                failures.push(format!("{}: expected {error}, got {actual}", fixture.name));
+            }
+        }
+        (Expect::Error { error }, Ok(_))
+            if !error.starts_with("selector_") || SELECTOR_ERRORS_PORTED =>
+        {
+            failures.push(format!(
+                "{}: expected error {error}, analysis succeeded",
+                fixture.name
+            ));
+        }
+        (Expect::Error { .. }, Ok(_)) => {}
+        (Expect::Report(_), Err(actual)) => {
+            failures.push(format!("{}: analysis failed: {actual}", fixture.name));
+        }
+        (Expect::Report(_), Ok(report)) => {
+            failures.extend(report_failures(fixture, &golden, report, rules, manifest));
+        }
+    }
+    if let Expect::Error { error } = &fixture.expect
+        && golden["expected_error"] != error.as_str()
+    {
+        failures.push(format!(
+            "{}: golden expected_error disagrees with manifest",
+            fixture.name
+        ));
+    }
+    if !fixture.hand_written {
+        failures.extend(
+            golden::unruled_paths(&golden, rules)
+                .into_iter()
+                .map(|path| format!("{}: golden field {path} has no rule", fixture.name)),
+        );
+    }
+    let facts = result
+        .as_ref()
+        .ok()
+        .map(|report| RustFacts::new(report, &events));
+    failures.extend(coverage_failures(fixture, &golden, facts.as_ref()));
+    failures
+}
+
+fn report_failures(
+    fixture: &Fixture,
+    golden: &Value,
+    report: &foci_trace_analysis::Report,
+    rules: &Rules,
+    manifest: &Manifest,
+) -> Vec<String> {
+    if fixture.hand_written {
+        let rust = mapping::to_expectation_shape(report);
+        return golden::check_expectations(golden, &rust, PORTED_EXPECTATION_PREFIXES)
+            .into_iter()
+            .map(|failure| format!("{}: {failure}", fixture.name))
+            .collect();
+    }
+    let ported = Rules::from_patterns(PORTED_SECTIONS);
+    let python = golden::prune_to_ported(golden, &ported);
+    let mismatches = diff(&python, &mapping::to_python_shape(report), rules);
+    apply_allows(&fixture.name, mismatches, &manifest.allow, &ported)
+}
+
+#[test]
+fn every_fixture_matches_its_golden() {
+    let manifest = Manifest::load(&corpus_dir());
+    let rules = Rules::load(&std::fs::read_to_string(rules_path()).expect("rules.toml"));
+    let failures: Vec<String> = manifest
+        .fixture
+        .iter()
+        .flat_map(|fixture| fixture_failures(fixture, &rules, &manifest))
+        .collect();
+    assert!(
+        failures.is_empty(),
+        "{} failures:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn covers_union_equals_required_outcomes() {
+    let manifest = Manifest::load(&corpus_dir());
+    assert_eq!(union_failures(&manifest), Vec::<String>::new());
+}
+
+#[test]
+fn unknown_outcome_name_is_rejected() {
+    let covers = vec![
+        "frame_v20_critical".to_string(),
+        "frame_v26_critical".to_string(),
+    ];
+    assert!(validate_outcome_names(&covers).is_err());
+    assert!(validate_outcome_names(&covers[..1]).is_ok());
+}
+
+#[test]
+fn golden_field_without_a_rule_fails() {
+    let rules = Rules::load(&std::fs::read_to_string(rules_path()).expect("rules.toml"));
+    let golden = serde_json::json!({
+        "report": {"truncated_tail_bytes": 0, "invented_field": 1, "devices": []},
+    });
+    assert_eq!(
+        golden::unruled_paths(&golden, &rules),
+        vec!["report.invented_field".to_string()]
+    );
+}
+
+#[test]
+fn allowance_requires_the_exact_rust_value() {
+    let ported = Rules::from_patterns(&["report.steady_samples"]);
+    let allows = vec![Allow {
+        fixture: "f".into(),
+        field: "report.steady_samples".into(),
+        reason: "test".into(),
+        rust_expected: serde_json::json!(7),
+    }];
+    let mismatch = |rust: Value| Mismatch {
+        path: "report.steady_samples".into(),
+        detail: String::new(),
+        rust,
+    };
+    assert!(apply_allows("f", vec![mismatch(serde_json::json!(7))], &allows, &ported).is_empty());
+    assert_eq!(
+        apply_allows("f", vec![mismatch(serde_json::json!(8))], &allows, &ported).len(),
+        1
+    );
+    assert_eq!(apply_allows("f", vec![], &allows, &ported).len(), 1);
+    assert_eq!(
+        apply_allows("g", vec![mismatch(serde_json::json!(7))], &allows, &ported).len(),
+        1
+    );
 }
