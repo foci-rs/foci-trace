@@ -76,7 +76,7 @@ pub fn render(segment: &SegmentReport, multiple_sources: bool, lines: &mut Vec<S
         ));
     }
     if let Some(decision) = &segment.boundary_decision {
-        lines.push(format!("    boundary_decision {decision:?}"));
+        lines.push(format!("    boundary_decision {decision}"));
     }
     for report in &segment.phase_reports {
         phase::render(report, lines);

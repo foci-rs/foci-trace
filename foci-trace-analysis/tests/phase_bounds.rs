@@ -253,3 +253,30 @@ fn kinematic_degraded_when_fewer_than_three_edge_samples() {
 fn zero_peak_speed_is_degraded() {
     assert_eq!(kinematic(&[5, 5, 5, 5]), (0, 30, true));
 }
+
+#[test]
+fn boundary_decision_has_uniform_json_and_plain_text_forms() {
+    let accepted = Accepted((10, 20));
+    let rejected = Rejected(RejectionReason::ChainGap);
+
+    assert_eq!(
+        serde_json::to_value(accepted).unwrap(),
+        serde_json::json!({"outcome": "accepted", "reason": null, "bounds": [10, 20]})
+    );
+    assert_eq!(
+        serde_json::to_value(rejected).unwrap(),
+        serde_json::json!({"outcome": "rejected", "reason": "chain_gap", "bounds": null})
+    );
+    assert_eq!(
+        serde_json::to_value(NoMarkers).unwrap(),
+        serde_json::json!({"outcome": "no_markers", "reason": null, "bounds": null})
+    );
+    assert_eq!(
+        [
+            accepted.to_string(),
+            rejected.to_string(),
+            NoMarkers.to_string()
+        ],
+        ["accepted", "rejected(chain_gap)", "no_markers"]
+    );
+}

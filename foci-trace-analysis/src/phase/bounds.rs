@@ -32,9 +32,24 @@ pub enum RejectionReason {
     ClassRegression,
 }
 
+impl RejectionReason {
+    /// The snake_case name used in reports.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidClass => "invalid_class",
+            Self::SameClass => "same_class",
+            Self::DropFlag => "drop_flag",
+            Self::ChainGap => "chain_gap",
+            Self::NoStatusBefore => "no_status_before",
+            Self::NoStatusAfter => "no_status_after",
+            Self::DroppedCountChanged => "dropped_count_changed",
+            Self::ClassRegression => "class_regression",
+        }
+    }
+}
+
 /// Outcome of the marker-based boundary search for one segment.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BoundaryDecision {
     /// No marker of the channel lies in the window.
     NoMarkers,
@@ -42,6 +57,34 @@ pub enum BoundaryDecision {
     Accepted((u64, u64)),
     /// Markers exist but failed a check.
     Rejected(RejectionReason),
+}
+
+impl std::fmt::Display for BoundaryDecision {
+    /// `no_markers`, `accepted`, or `rejected(<reason>)`.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoMarkers => f.write_str("no_markers"),
+            Self::Accepted(_) => f.write_str("accepted"),
+            Self::Rejected(reason) => write!(f, "rejected({})", reason.as_str()),
+        }
+    }
+}
+
+/// JSON form: `{"outcome", "reason", "bounds"}` with unused members null.
+impl serde::Serialize for BoundaryDecision {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let (outcome, reason, bounds) = match self {
+            Self::NoMarkers => ("no_markers", None, None),
+            Self::Accepted(bounds) => ("accepted", None, Some(*bounds)),
+            Self::Rejected(reason) => ("rejected", Some(reason.as_str()), None),
+        };
+        let mut state = serializer.serialize_struct("BoundaryDecision", 3)?;
+        state.serialize_field("outcome", outcome)?;
+        state.serialize_field("reason", &reason)?;
+        state.serialize_field("bounds", &bounds)?;
+        state.end()
+    }
 }
 
 impl BoundaryDecision {
