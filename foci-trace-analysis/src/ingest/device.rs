@@ -11,7 +11,7 @@ use super::continuity::{
     Boundary, BoundaryKind, FLAG_DROP_GAP_BEFORE_THIS_FRAME, SequenceStep, SequenceTracker,
 };
 use super::steady::SteadyStats;
-use super::traces::{SourceKey, StatusCounters};
+use super::traces::{CriticalObs, SourceKey, StatusCounters};
 
 /// Clock frequency assumed when the device never sent usable metadata.
 pub const DEFAULT_CLOCK_HZ: u32 = 84_000_000;
@@ -87,6 +87,8 @@ pub struct DeviceTrace {
     pub boots: Vec<BootTrace>,
     /// Frames seen per frame type.
     pub frame_counts: BTreeMap<u8, u64>,
+    /// Indices into `boots` of boots holding critical frames, in order of first critical arrival.
+    pub critical_boot_order: Vec<usize>,
     /// Sources that sent critical frames, in order of first appearance.
     pub critical_source_keys: Vec<SourceKey>,
     /// First status counters per source.
@@ -127,6 +129,7 @@ impl DeviceTrace {
             first_timestamp_ticks: None,
             boots: Vec::new(),
             frame_counts: BTreeMap::new(),
+            critical_boot_order: Vec::new(),
             critical_source_keys: Vec::new(),
             status_first: BTreeMap::new(),
             status_last: BTreeMap::new(),
@@ -163,6 +166,21 @@ impl DeviceTrace {
             }
         };
         &mut self.boots[position]
+    }
+
+    /// Store a critical observation on its boot, noting the boot's first critical arrival.
+    pub fn push_critical(&mut self, boot_id: u32, obs: CriticalObs) {
+        let boot = self.boot_mut(boot_id);
+        let first = boot.critical.is_empty();
+        boot.critical.push(obs);
+        if first {
+            let position = self
+                .boots
+                .iter()
+                .position(|boot| boot.boot_id == boot_id)
+                .expect("boot_mut created the boot");
+            self.critical_boot_order.push(position);
+        }
     }
 
     /// Account for one firmware frame header: protocol, counts, origin and continuity.

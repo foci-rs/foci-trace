@@ -136,19 +136,12 @@ pub fn motion_groups(boot: &BootTrace, clock_hz: u32, config: &Config) -> Vec<Mo
     keyed.into_iter().map(|(_, group)| group).collect()
 }
 
-/// Boot indices holding critical samples, in order of their first critical frame's arrival.
-fn boots_in_critical_order(device: &DeviceTrace) -> Vec<usize> {
-    let mut indices: Vec<usize> = (0..device.boots.len())
-        .filter(|&index| !device.boots[index].critical.is_empty())
-        .collect();
-    indices.sort_by_key(|&index| device.boots[index].critical[0].host_ns);
-    indices
-}
-
 /// The motion groups of every boot of `device`, boots in first-critical order.
 pub fn device_motion_groups(device: &DeviceTrace, config: &Config) -> Vec<MotionGroup> {
-    boots_in_critical_order(device)
-        .into_iter()
+    device
+        .critical_boot_order
+        .iter()
+        .copied()
         .flat_map(|boot_index| {
             motion_groups(&device.boots[boot_index], device.clock_hz, config)
                 .into_iter()

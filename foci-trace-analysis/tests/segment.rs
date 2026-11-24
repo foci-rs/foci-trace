@@ -50,10 +50,14 @@ fn critical_event(arrival: u64, sample: &Sample) -> CaptureEvent {
 }
 
 fn detail_event(arrival: u64, source: (u8, u8), ticks: u64) -> CaptureEvent {
+    detail_event_on_boot(arrival, source, 1, ticks)
+}
+
+fn detail_event_on_boot(arrival: u64, source: (u8, u8), boot_id: u32, ticks: u64) -> CaptureEvent {
     let builder = FrameBuilder::new(PROTOCOL, FRAME_TYPE_CONTROL_DETAIL)
         .source(source.0, source.1)
         .sequence(arrival as u32)
-        .boot_id(1)
+        .boot_id(boot_id)
         .ticks(ticks)
         .payload(control_detail(&ControlDetailFields::default()));
     event(arrival, &builder)
@@ -224,6 +228,40 @@ fn each_boot_gets_its_own_segments_in_first_arrival_order() {
         .map(|group| ingested.devices[&0].boots[group.boot_index].boot_id)
         .collect();
     assert_eq!(boot_ids, [9, 3]);
+}
+
+fn boot_ids_of_groups(events: Vec<CaptureEvent>) -> Vec<u32> {
+    let ingested = ingest(events, &config()).expect("ingest");
+    let device = &ingested.devices[&0];
+    device_motion_groups(device, &config())
+        .iter()
+        .map(|group| device.boots[group.boot_index].boot_id)
+        .collect()
+}
+
+#[test]
+fn boot_order_follows_first_critical_frame_not_first_frame_of_any_type() {
+    // Boot 2 appears first via a non-critical frame; every host_ns is equal.
+    let mut events = vec![detail_event_on_boot(5, SOURCE_A, 2, 0)];
+    for sample in run(SOURCE_A, 1, &stroke(0, 0)) {
+        events.push(critical_event(5, &sample));
+    }
+    for sample in run(SOURCE_A, 2, &stroke(0, 0)) {
+        events.push(critical_event(5, &sample));
+    }
+    assert_eq!(boot_ids_of_groups(events), [1, 2]);
+}
+
+#[test]
+fn boot_order_ignores_non_monotonic_host_ns() {
+    let mut events = Vec::new();
+    for (i, sample) in run(SOURCE_A, 7, &stroke(0, 0)).iter().enumerate() {
+        events.push(critical_event(1_000 + i as u64, sample));
+    }
+    for (i, sample) in run(SOURCE_A, 4, &stroke(0, 0)).iter().enumerate() {
+        events.push(critical_event(i as u64, sample));
+    }
+    assert_eq!(boot_ids_of_groups(events), [7, 4]);
 }
 
 #[test]

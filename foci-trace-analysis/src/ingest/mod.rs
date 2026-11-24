@@ -156,7 +156,7 @@ fn observe_frame(trace: &mut DeviceTrace, host_ns: u64, frame: &Frame, config: &
             if trace.is_steady(header.timestamp_ticks) {
                 trace.steady.observe_critical(critical, &obs);
             }
-            trace.boot_mut(header.boot_id).critical.push(obs);
+            trace.push_critical(header.boot_id, obs);
         }
         FrameBody::CurrentPath(current_path) => {
             let obs = CurrentPathObs::new(header, current_path);
