@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use foci_trace_proto::vocabulary_generated::{EVENT_PHASE_BOUNDARY, SUBSYSTEM_STEP_TIMER};
+use foci_trace_proto::vocabulary_generated::{
+    EVENT_PHASE_BOUNDARY, SUBSYSTEM_COMMISSIONING, SUBSYSTEM_STEP_TIMER,
+};
 use foci_trace_proto::{ControlDetail, Critical, CurrentPath, Event, FrameHeader, Status};
 
 /// Frame source: the kind and index fields of the frame header.
@@ -230,6 +232,37 @@ impl PhaseBoundaryObs {
             channel: event.args[0],
             old_class: event.args[1],
             new_class: event.args[2],
+        })
+    }
+}
+
+/// One commissioning-subsystem event frame, kept in capture order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommissioningEventObs {
+    /// Device index within the capture.
+    pub device: u16,
+    /// Boot id of the frame.
+    pub boot_id: u32,
+    /// Device tick of the frame.
+    pub timestamp_ticks: u64,
+    /// Event severity level code.
+    pub level: u8,
+    /// Firmware event id.
+    pub event_id: u16,
+    /// The event's arguments, trimmed to the frame's argument count.
+    pub args: Vec<i32>,
+}
+
+impl CommissioningEventObs {
+    /// The commissioning event carried by `event`, or `None` for another subsystem.
+    pub fn from_event(device: u16, header: &FrameHeader, event: &Event) -> Option<Self> {
+        (event.subsystem_id == SUBSYSTEM_COMMISSIONING).then(|| Self {
+            device,
+            boot_id: header.boot_id,
+            timestamp_ticks: header.timestamp_ticks,
+            level: event.level,
+            event_id: event.event_id,
+            args: event.args[..usize::from(event.arg_count).min(event.args.len())].to_vec(),
         })
     }
 }

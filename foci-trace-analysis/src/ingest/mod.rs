@@ -17,8 +17,8 @@ use crate::input::CaptureEvent;
 use continuity::FLAG_DROP_GAP_BEFORE_THIS_FRAME;
 use device::{DeviceTrace, HostLossInterval, HostLossTotals};
 use traces::{
-    ControlDetailObs, CriticalObs, CurrentPathObs, PhaseBoundaryObs, SourceKey, StatusObs,
-    status_counters,
+    CommissioningEventObs, ControlDetailObs, CriticalObs, CurrentPathObs, PhaseBoundaryObs,
+    SourceKey, StatusObs, status_counters,
 };
 
 /// `CaptureEvent::Opaque` reason for a frame type the decoder does not interpret.
@@ -36,6 +36,8 @@ pub struct Ingested {
     /// Critical channels as (device index, source index, boot id) in order of first appearance
     /// across the whole capture.
     pub critical_channel_order: Vec<(u16, u8, u32)>,
+    /// Commissioning-subsystem events across all devices in capture order.
+    pub commissioning_events: Vec<CommissioningEventObs>,
 }
 
 /// Fold capture events into per-device typed traces.
@@ -75,6 +77,15 @@ pub fn ingest(
                 ingested.note_protocol(frame.header.protocol_version);
                 if matches!(frame.body, FrameBody::Critical(_)) {
                     ingested.note_critical_channel(device, &frame.header);
+                }
+                if let FrameBody::Event(event) = &frame.body {
+                    ingested
+                        .commissioning_events
+                        .extend(CommissioningEventObs::from_event(
+                            device,
+                            &frame.header,
+                            event,
+                        ));
                 }
                 observe_frame(ingested.device(device), host_ns, &frame, config);
             }

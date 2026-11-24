@@ -1,5 +1,6 @@
 //! Pure analysis of decoded FOCI trace events.
 
+pub mod commissioning;
 pub mod config;
 pub mod contour;
 pub mod error;
@@ -15,12 +16,13 @@ pub mod tracking_lag;
 #[cfg(feature = "test-support")]
 pub mod test_support;
 
+pub use commissioning::CommissioningReport;
 pub use config::{Config, CorexySelectors};
 pub use error::AnalysisError;
 pub use input::CaptureEvent;
 pub use report::{
-    CommissioningReport, ContourSegment, CurrentAuthority, DeviceReport, HostLossReport,
-    PhaseReport, Report, SegmentReport, TrackingLagReport,
+    ContourSegment, CurrentAuthority, DeviceReport, HostLossReport, PhaseReport, Report,
+    SegmentReport, TrackingLagReport,
 };
 
 /// Oldest firmware protocol version the analysis accepts.
@@ -48,16 +50,17 @@ pub fn analyze(
         .devices
         .values()
         .any(|device| !device.frame_counts.is_empty());
+    let commissioning = commissioning::commissioning(&ingested);
     let contour_segments = match &config.corexy {
         Some(selectors) => contour::contour(&ingested, selectors, config)?,
         None => Vec::new(),
     };
     Ok(Report {
         devices,
+        commissioning: (!commissioning.runs.is_empty()).then_some(commissioning),
         contour_segments,
         corexy: config.corexy.clone(),
         tracking_lag: has_frames.then(|| tracking_lag::tracking_lag(&ingested, config)),
         truncated_tail_bytes: ingested.truncated_tail_bytes,
-        ..Report::default()
     })
 }

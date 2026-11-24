@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::commissioning::CommissioningReport;
 use crate::config::CorexySelectors;
 pub use crate::contour::ContourClass;
 use crate::phase::bounds::BoundaryDecision;
@@ -240,10 +241,6 @@ pub struct DeviceReport {
     /// Motion segments across all boots, ordered by boot then start tick then source.
     pub motion_segments: Vec<SegmentReport>,
 }
-
-/// Commissioning results; fields arrive with the commissioning stage.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct CommissioningReport {}
 
 /// One paired CoreXY contour segment: commanded-minus-actual error projected on its path.
 #[derive(Debug, Clone, PartialEq)]
