@@ -6,7 +6,8 @@
 use foci_trace_analysis::phase::bounds::{BoundaryDecision, RejectionReason};
 use foci_trace_analysis::tracking_lag::{ChannelKey, CruiseSegment, SamplerBudget, SkippedRun};
 use foci_trace_analysis::{
-    CurrentAuthority, DeviceReport, PhaseReport, Report, SegmentReport, TrackingLagReport,
+    ContourSegment, CurrentAuthority, DeviceReport, PhaseReport, Report, SegmentReport,
+    TrackingLagReport,
 };
 use serde_json::{Map, Value, json};
 
@@ -265,12 +266,37 @@ fn tracking_lag_shape(report: &TrackingLagReport) -> Value {
     })
 }
 
+fn contour_shape(segment: &ContourSegment) -> Value {
+    json!({
+        "segment_index": segment.segment_index,
+        "samples": segment.samples,
+        "duration_s": float(segment.duration_s),
+        "delta_x": float(segment.delta_x),
+        "delta_y": float(segment.delta_y),
+        "along_rms": float(segment.along_rms),
+        "along_peak": float(segment.along_peak),
+        "cross_rms": float(segment.cross_rms),
+        "cross_peak": float(segment.cross_peak),
+        "final_along": float(segment.final_along),
+        "final_cross": float(segment.final_cross),
+        "path_classification": segment.path_classification.as_str(),
+        "classification": segment.classification.as_str(),
+        "position_trace_gap": segment.position_trace_gap,
+        "support_trace_gap": segment.support_trace_gap,
+        "post_discriminator": segment.post_discriminator.map(|post| post.as_str()),
+        "max_pair_delta_ms": float(segment.max_pair_delta_ms),
+    })
+}
+
 /// The Rust report in the Python dump's shape, rooted at `report`.
 pub fn to_python_shape(report: &Report) -> Value {
     let devices: Vec<Value> = report.devices.iter().map(device_shape).collect();
     json!({
         "report": {
             "devices": devices,
+            "corexy_plus": report.corexy.as_ref().map(|corexy| corexy.plus.as_str()),
+            "corexy_minus": report.corexy.as_ref().map(|corexy| corexy.minus.as_str()),
+            "contour_segments": report.contour_segments.iter().map(contour_shape).collect::<Vec<_>>(),
             "tracking_lag": report.tracking_lag.as_ref().map(tracking_lag_shape),
             "truncated_tail_bytes": report.truncated_tail_bytes,
         }

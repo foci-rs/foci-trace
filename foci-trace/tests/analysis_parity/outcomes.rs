@@ -241,6 +241,7 @@ pub fn rust_shows(outcome: &str, facts: &RustFacts) -> Option<bool> {
                 .iter()
                 .any(|device| device.decode_errors > 0),
         ),
+        "contour_paired" => Some(!facts.report.contour_segments.is_empty()),
         "truncated_tail" => Some(facts.report.truncated_tail_bytes > 0),
         "multi_boot" => Some(facts.multi_boot),
         "event_log_lossless" => Some(facts.any_lossless_verdict(true)),

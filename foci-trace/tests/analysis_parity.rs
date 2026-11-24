@@ -132,6 +132,26 @@ const PORTED_SECTIONS: &[&str] = &[
     "report.devices[].motion_segments[].phase_reports[].phase_boundary_source",
     "report.devices[].motion_segments[].boundary_decision",
     "report.devices[].motion_segments[].event_log_lossless",
+    "report.corexy_plus",
+    "report.corexy_minus",
+    "report.contour_segments[]",
+    "report.contour_segments[].segment_index",
+    "report.contour_segments[].samples",
+    "report.contour_segments[].duration_s",
+    "report.contour_segments[].delta_x",
+    "report.contour_segments[].delta_y",
+    "report.contour_segments[].along_rms",
+    "report.contour_segments[].along_peak",
+    "report.contour_segments[].cross_rms",
+    "report.contour_segments[].cross_peak",
+    "report.contour_segments[].final_along",
+    "report.contour_segments[].final_cross",
+    "report.contour_segments[].path_classification",
+    "report.contour_segments[].classification",
+    "report.contour_segments[].position_trace_gap",
+    "report.contour_segments[].support_trace_gap",
+    "report.contour_segments[].post_discriminator",
+    "report.contour_segments[].max_pair_delta_ms",
     "report.tracking_lag",
     "report.tracking_lag.refused",
     "report.tracking_lag.segments[]",
@@ -176,10 +196,15 @@ const PORTED_SECTIONS: &[&str] = &[
 const PORTED_EXPECTATION_PREFIXES: &[&str] = &["/devices/"];
 
 /// Stages whose outcomes are enforced in `covers`.
-const PORTED_OUTCOME_STAGES: &[Stage] = &[Stage::Ingest, Stage::Phases, Stage::TrackingLag];
+const PORTED_OUTCOME_STAGES: &[Stage] = &[
+    Stage::Ingest,
+    Stage::Phases,
+    Stage::TrackingLag,
+    Stage::Contour,
+];
 
 /// True once the selector errors are produced by `analyze` (the contour stage).
-const SELECTOR_ERRORS_PORTED: bool = false;
+const SELECTOR_ERRORS_PORTED: bool = true;
 
 fn corpus_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tests/corpus/analysis")
