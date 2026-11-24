@@ -24,7 +24,7 @@ use std::path::PathBuf;
 
 use compare::{Mismatch, Rules, diff};
 use foci_trace::events::capture_events;
-use foci_trace_analysis::{AnalysisError, CaptureEvent, analyze};
+use foci_trace_analysis::{AnalysisError, CaptureEvent, Config, analyze};
 use foci_trace_capture::CaptureReader;
 use manifest::{Allow, Expect, Fixture, Manifest};
 use outcomes::{REQUIRED_OUTCOMES, RustFacts};
@@ -286,5 +286,111 @@ fn allowance_requires_the_exact_rust_value() {
     assert_eq!(
         apply_allows("g", vec![mismatch(serde_json::json!(7))], &allows).len(),
         1
+    );
+}
+
+/// Allowances for the full-corpus run, read from `FULL_CORPUS_DIR/allow.toml`.
+#[derive(serde::Deserialize, Default)]
+struct FullCorpusAllow {
+    #[serde(default)]
+    allow: Vec<Allow>,
+}
+
+/// Compare one full-corpus capture with its dump; `Ok(None)` when no dump exists for it.
+fn full_corpus_failures(
+    capture: &std::path::Path,
+    rules: &Rules,
+    allows: &[Allow],
+) -> Result<Option<Vec<String>>, String> {
+    let name = capture
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .ok_or("capture name is not UTF-8")?
+        .to_string();
+    let golden_path = capture.with_extension("json");
+    let Ok(text) = std::fs::read_to_string(&golden_path) else {
+        return Ok(None);
+    };
+    let golden: Value = serde_json::from_str(&text).map_err(|e| format!("{name}: golden: {e}"))?;
+    let file = File::open(capture).map_err(|e| format!("{name}: open: {e}"))?;
+    let reader = CaptureReader::new(BufReader::new(file)).map_err(|e| format!("{name}: {e}"))?;
+    let mut read_error = None;
+    let events = capture_events(reader).map_while(|event| match event {
+        Ok(event) => Some(event),
+        Err(error) => {
+            read_error = Some(error);
+            None
+        }
+    });
+    let result = analyze(events, &Config::default());
+    if let Some(error) = read_error {
+        return Err(format!("{name}: read: {error}"));
+    }
+    let report = result.map_err(|e| format!("{name}: analysis failed: {e}"))?;
+    let compared = serde_json::json!({ "report": golden["report"] });
+    let mismatches = diff(&compared, &mapping::to_python_shape(&report), rules);
+    let mut failures = apply_allows(&name, mismatches, allows);
+    failures.extend(
+        golden::unruled_paths(&golden, rules)
+            .into_iter()
+            .map(|path| format!("{name}: golden field {path} has no rule")),
+    );
+    Ok(Some(failures))
+}
+
+/// Smoke run over every archived capture in `FULL_CORPUS_DIR`.
+///
+/// The directory holds `NAME.cap` files with a `NAME.json` produced by `dump_reference.py` (no
+/// fixture, default thresholds) and an optional `allow.toml` of `[[allow]]` entries whose
+/// `fixture` is the capture's `NAME`. Captures without a dump are listed and skipped.
+#[test]
+#[ignore = "needs FULL_CORPUS_DIR with captures and Python dumps"]
+fn full_corpus() {
+    let dir = PathBuf::from(
+        std::env::var("FULL_CORPUS_DIR").expect("FULL_CORPUS_DIR names the full-corpus directory"),
+    );
+    let rules = Rules::load(&std::fs::read_to_string(rules_path()).expect("rules.toml"));
+    let allows = std::fs::read_to_string(dir.join("allow.toml")).map_or_else(
+        |_| FullCorpusAllow::default(),
+        |text| toml::from_str(&text).expect("allow.toml parses"),
+    );
+    let mut captures: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .expect("FULL_CORPUS_DIR is readable")
+        .map(|entry| entry.expect("directory entry").path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "cap"))
+        .collect();
+    captures.sort();
+    let (mut matched, mut skipped) = (0, Vec::new());
+    let mut failures = Vec::new();
+    let mut failing_captures = 0;
+    for capture in &captures {
+        let started = std::time::Instant::now();
+        match full_corpus_failures(capture, &rules, &allows.allow) {
+            Ok(None) => skipped.push(capture.display().to_string()),
+            Ok(Some(found)) if found.is_empty() => matched += 1,
+            Ok(Some(found)) => {
+                failing_captures += 1;
+                failures.extend(found);
+            }
+            Err(message) => {
+                failing_captures += 1;
+                failures.push(message);
+            }
+        }
+        eprintln!("{} done in {:.1?}", capture.display(), started.elapsed());
+    }
+    eprintln!(
+        "{} captures: {matched} matched, {failing_captures} with mismatches, {} without a dump",
+        captures.len(),
+        skipped.len()
+    );
+    for path in &skipped {
+        eprintln!("skipped (no dump): {path}");
+    }
+    assert!(
+        failures.is_empty(),
+        "{failing_captures} captures failed, {} mismatches:\n{}",
+        failures.len(),
+        failures.join("\n")
     );
 }
