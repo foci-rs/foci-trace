@@ -42,6 +42,20 @@ pub enum BoundaryDecision {
     Rejected(RejectionReason),
 }
 
+impl BoundaryDecision {
+    /// The event-log verdict of the checks, or `None` when they stopped before reaching it.
+    pub fn event_log_lossless(self) -> Option<bool> {
+        use RejectionReason::{
+            ClassRegression, DroppedCountChanged, NoStatusAfter, NoStatusBefore,
+        };
+        match self {
+            Self::Accepted(_) | Self::Rejected(ClassRegression) => Some(true),
+            Self::Rejected(NoStatusBefore | NoStatusAfter | DroppedCountChanged) => Some(false),
+            Self::NoMarkers | Self::Rejected(_) => None,
+        }
+    }
+}
+
 /// Whether no event-log drops are attributable to the window `[start, end]`.
 ///
 /// Fails closed: false with no status frame at or before `start` (no baseline) or none after
