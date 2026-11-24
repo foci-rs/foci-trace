@@ -2,7 +2,8 @@
 
 use foci_trace_analysis::test_support::{
     CriticalFields, FLAG_DROP_GAP_BEFORE_THIS_FRAME, FRAME_TYPE_CRITICAL, FRAME_TYPE_STATUS,
-    FrameBuilder, SOURCE_INDEX_NA, SOURCE_KIND_BOARD, StatusFields, critical, status,
+    FrameBuilder, SOURCE_INDEX_NA, SOURCE_KIND_BOARD, SOURCE_KIND_FOCI, StatusFields, critical,
+    status,
 };
 use foci_trace_analysis::tracking_lag::{SkipReason, UnbracketedReason};
 use foci_trace_analysis::{CaptureEvent, Config, TrackingLagReport, analyze};
@@ -290,6 +291,68 @@ fn mm_column_only_with_mm_per_rev() {
         .mm
         .expect("mm with mm_per_rev");
     assert!((mm - 42.0 / 65_536.0 * 40.0).abs() < 1e-12);
+}
+
+/// One 100 rpm frame of `source` on `device`, sequenced by the caller per device.
+fn channel_frame(device: u16, source: u8, ms: u64, sequence: u32) -> CaptureEvent {
+    let bytes = FrameBuilder::new(22, FRAME_TYPE_CRITICAL)
+        .source(SOURCE_KIND_FOCI, source)
+        .boot_id(1)
+        .ticks(ms * TICKS_PER_MS)
+        .sequence(sequence)
+        .payload(critical(&CriticalFields {
+            pid_velocity_actual: CRUISE_RPM,
+            position_error: CRUISE_ERROR_UNITS,
+            cached_pid_velocity_offset: 10,
+            ..CriticalFields::default()
+        }))
+        .build();
+    CaptureEvent::Frame {
+        device,
+        host_ns: 0,
+        frame: decode_frame(&bytes).expect("builder output decodes"),
+    }
+}
+
+fn channel_order(report: &TrackingLagReport) -> Vec<(u16, u8)> {
+    report
+        .segments
+        .iter()
+        .map(|segment| (segment.channel.device_index, segment.channel.source_index))
+        .collect()
+}
+
+#[test]
+fn channels_follow_first_appearance_across_devices() {
+    let mut events = Vec::new();
+    for index in 0..200_u32 {
+        let ms = u64::from(index) * 2;
+        events.push(channel_frame(1, 0, ms, index + 1));
+        events.push(channel_frame(0, 0, ms, index + 1));
+    }
+    let report = analyze(events, &Config::default())
+        .expect("analysis succeeds")
+        .tracking_lag
+        .expect("frames produce a tracking-lag report");
+    assert_eq!(channel_order(&report), vec![(1, 0), (0, 0)]);
+}
+
+#[test]
+fn channels_follow_first_appearance_of_a_source_within_a_device() {
+    let mut events = Vec::new();
+    for index in 0..200_u32 {
+        let ms = u64::from(index) * 2;
+        events.push(channel_frame(0, 1, ms, index + 1));
+    }
+    for index in 0..200_u32 {
+        let ms = u64::from(index) * 2 + 1;
+        events.push(channel_frame(0, 0, ms, 201 + index));
+    }
+    let report = analyze(events, &Config::default())
+        .expect("analysis succeeds")
+        .tracking_lag
+        .expect("frames produce a tracking-lag report");
+    assert_eq!(channel_order(&report), vec![(0, 1), (0, 0)]);
 }
 
 fn budget_capture(closing_status_ms: Option<u64>, closing_pressure: u32) -> Capture {

@@ -33,6 +33,9 @@ pub struct Ingested {
     pub truncated_tail_bytes: usize,
     /// Protocol versions of firmware frames in order of first appearance across the capture.
     pub protocol_versions_seen: Vec<u8>,
+    /// Critical channels as (device index, source index, boot id) in order of first appearance
+    /// across the whole capture.
+    pub critical_channel_order: Vec<(u16, u8, u32)>,
 }
 
 /// Fold capture events into per-device typed traces.
@@ -70,6 +73,9 @@ pub fn ingest(
             } => {
                 require_supported_protocol(device, &frame.header)?;
                 ingested.note_protocol(frame.header.protocol_version);
+                if matches!(frame.body, FrameBody::Critical(_)) {
+                    ingested.note_critical_channel(device, &frame.header);
+                }
                 observe_frame(ingested.device(device), host_ns, &frame, config);
             }
             CaptureEvent::Opaque {
@@ -127,6 +133,13 @@ impl Ingested {
     fn note_protocol(&mut self, version: u8) {
         if !self.protocol_versions_seen.contains(&version) {
             self.protocol_versions_seen.push(version);
+        }
+    }
+
+    fn note_critical_channel(&mut self, device: u16, header: &FrameHeader) {
+        let channel = (device, header.source_index, header.boot_id);
+        if !self.critical_channel_order.contains(&channel) {
+            self.critical_channel_order.push(channel);
         }
     }
 

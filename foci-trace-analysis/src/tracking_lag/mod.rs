@@ -207,26 +207,27 @@ pub struct TrackingLagReport {
     pub budgets: Vec<SamplerBudget>,
 }
 
-/// Critical frames of one device boot grouped by channel in order of first appearance.
-fn channel_streams(device: &DeviceTrace) -> Vec<(ChannelKey, Vec<&CriticalObs>)> {
-    let mut channels = Vec::new();
-    for &position in &device.critical_boot_order {
-        let boot = &device.boots[position];
-        let mut streams: Vec<(ChannelKey, Vec<&CriticalObs>)> = Vec::new();
-        for frame in &boot.critical {
+/// Critical frames of every channel, channels in order of first appearance in the capture.
+fn channel_streams(ingested: &Ingested) -> Vec<(ChannelKey, Vec<&CriticalObs>)> {
+    ingested
+        .critical_channel_order
+        .iter()
+        .map(|&(device_index, source_index, boot_id)| {
             let key = ChannelKey {
-                device_index: device.index,
-                source_index: frame.source_key.index,
-                boot_id: boot.boot_id,
+                device_index,
+                source_index,
+                boot_id,
             };
-            match streams.iter_mut().find(|(known, _)| *known == key) {
-                Some((_, frames)) => frames.push(frame),
-                None => streams.push((key, vec![frame])),
-            }
-        }
-        channels.extend(streams);
-    }
-    channels
+            let frames = ingested.devices[&device_index]
+                .boots
+                .iter()
+                .filter(|boot| boot.boot_id == boot_id)
+                .flat_map(|boot| &boot.critical)
+                .filter(|frame| frame.source_key.index == source_index)
+                .collect();
+            (key, frames)
+        })
+        .collect()
 }
 
 /// Sorted ticks of the continuity boundaries filed under `boot_id`.
@@ -258,15 +259,14 @@ pub fn tracking_lag(ingested: &Ingested, config: &Config) -> TrackingLagReport {
     }
 
     let mut report = TrackingLagReport::default();
-    for device in ingested.devices.values() {
+    for (channel, stream) in channel_streams(ingested) {
+        let device = &ingested.devices[&channel.device_index];
         let ticks_per_ms = f64::from(device.clock_hz) / 1000.0;
-        for (channel, stream) in channel_streams(device) {
-            let boundaries = boundary_ticks(device, channel.boot_id);
-            for run in runs::motion_runs(&stream, &boundaries, ticks_per_ms) {
-                match window::run_outcome(channel, &run, ticks_per_ms, config.mm_per_rev) {
-                    Ok(segment) => report.segments.push(segment),
-                    Err(skipped) => report.skipped.push(skipped),
-                }
+        let boundaries = boundary_ticks(device, channel.boot_id);
+        for run in runs::motion_runs(&stream, &boundaries, ticks_per_ms) {
+            match window::run_outcome(channel, &run, ticks_per_ms, config.mm_per_rev) {
+                Ok(segment) => report.segments.push(segment),
+                Err(skipped) => report.skipped.push(skipped),
             }
         }
     }
