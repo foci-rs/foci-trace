@@ -27,4 +27,5 @@ thiserror = "2"
 
 [dev-dependencies]
 assert_cmd = "2"
+foci-trace-analysis = { path = "../foci-trace-analysis", features = ["test-support"] }
 tempfile = "3"
