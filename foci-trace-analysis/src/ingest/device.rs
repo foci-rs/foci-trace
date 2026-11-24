@@ -263,6 +263,7 @@ impl DeviceTrace {
                 resync_bytes: self.host_loss.resync_bytes,
                 usb_errors: self.host_loss.usb_errors,
             },
+            motion_segments: Vec::new(),
         }
     }
 

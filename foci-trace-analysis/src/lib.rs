@@ -5,6 +5,7 @@ pub mod error;
 pub mod ingest;
 pub mod input;
 pub mod report;
+pub mod segment;
 pub mod stats;
 
 #[cfg(feature = "test-support")]
@@ -14,7 +15,8 @@ pub use config::{Config, CorexySelectors};
 pub use error::AnalysisError;
 pub use input::CaptureEvent;
 pub use report::{
-    CommissioningReport, ContourSegment, DeviceReport, HostLossReport, Report, TrackingLagReport,
+    CommissioningReport, ContourSegment, DeviceReport, HostLossReport, Report, SegmentReport,
+    TrackingLagReport,
 };
 
 /// Oldest firmware protocol version the analysis accepts.
@@ -33,7 +35,10 @@ pub fn analyze(
     let devices = ingested
         .devices
         .values()
-        .map(ingest::device::DeviceTrace::report)
+        .map(|device| DeviceReport {
+            motion_segments: segment::device_segments(device, config),
+            ..device.report()
+        })
         .collect();
     Ok(Report {
         devices,

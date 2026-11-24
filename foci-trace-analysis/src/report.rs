@@ -13,6 +13,25 @@ pub struct HostLossReport {
     pub usb_errors: u64,
 }
 
+/// One motion segment; the per-segment metrics arrive with the metrics stage.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SegmentReport {
+    /// Position of the segment across all boots of the device, in report order.
+    pub segment_index: usize,
+    /// `(source_kind, source_index)` of the segment's critical samples.
+    pub source_key: (u8, u8),
+    /// Seconds from the device's first frame to the first segment sample.
+    pub start_s: f64,
+    /// Seconds from the first to the last segment sample.
+    pub duration_s: f64,
+    /// Step position at the last sample minus the position at the first.
+    pub step_delta: i64,
+    /// Critical samples in the segment.
+    pub critical_samples: usize,
+    /// Control-detail frames from the segment's source within its tick span.
+    pub control_detail_samples: usize,
+}
+
 /// Per-device results; segment and phase fields arrive with the stages that fill them.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct DeviceReport {
@@ -56,6 +75,8 @@ pub struct DeviceReport {
     pub decode_errors: u64,
     /// Host-side loss totals.
     pub host_loss: HostLossReport,
+    /// Motion segments across all boots, ordered by boot then start tick then source.
+    pub motion_segments: Vec<SegmentReport>,
 }
 
 /// Commissioning results; fields arrive with the commissioning stage.
