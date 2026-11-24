@@ -27,7 +27,12 @@ fn corpus_dir() -> PathBuf {
 }
 
 fn scenarios() -> Vec<Scenario> {
-    scenarios_stream::continuity_scenarios()
+    let mut all = scenarios_stream::continuity_scenarios();
+    all.push(scenarios_stream::decode_errors());
+    all.push(scenarios_stream::mixed_v19_v20());
+    all.push(scenarios_stream::commissioning_partial_loss());
+    all.push(scenarios_stream::multi_boot_commissioning());
+    all
 }
 
 #[test]
