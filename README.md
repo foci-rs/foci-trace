@@ -29,23 +29,31 @@ file once capture has started.
 On most systems the recorder needs root to open the USB device. Without it the capture
 may not start, and the output file can come out empty.
 
+## Decode
+
+`foci-trace decode --jsonl capture.bin` writes one JSON object per frame, for ad-hoc inspection
+with `jq` or scripts.
+
 ## Analyze
 
-The analyzer is a Python package with no dependencies. It needs Python 3.11 or newer.
-
 ```sh
-python -m foci_trace.analyze capture.bin
+foci-trace analyze capture.bin
 ```
 
-It prints a summary of the capture: motion segments, tracking lag, and the commissioning
-runs. Run it with `--help` for the
-full option list, including the CoreXY motor selectors.
+It prints a summary of the capture: motion segments, tracking lag, contour error, and the
+commissioning runs. Run it with `--help` for the full option list, including the CoreXY motor
+selectors and the JSON output switch. Exit status is 0 on success, 1 when the analysis fails
+(protocol below v20, or a device selector that matches no or several devices) and 2 for unreadable
+input or a usage error.
+
+The analyzer lives in the `foci-trace-analysis` crate. The earlier Python analyzer and the scripts
+that produced the parity goldens in `tests/corpus/analysis/` are in git history at commit
+`fbc8ee5`; see `tests/corpus/analysis/README.md` to regenerate the goldens.
 
 ## Tests
 
 ```sh
-cargo test
-python -m pytest
+cargo test --workspace
 ```
 
 ## License

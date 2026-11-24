@@ -4,7 +4,7 @@ use foci_trace_proto::vocabulary_generated::*;
 
 #[test]
 fn phase_names_match_python_tables() {
-    // Hand-picked from python/foci_trace/_vocabulary_generated.py PHASE_NAMES
+    // Hand-picked from the Python _vocabulary_generated.py at fbc8ee5 PHASE_NAMES
     assert_eq!(phase_name(1), Some("AdcCalibrate"));
     assert_eq!(phase_name(5), Some("ElectricalIdentification"));
     assert_eq!(phase_name(11), Some("GainFloorMeasurement"));
@@ -14,7 +14,7 @@ fn phase_names_match_python_tables() {
 
 #[test]
 fn commission_error_names_match_python_tables() {
-    // Hand-picked from python/foci_trace/_vocabulary_generated.py COMMISSION_ERROR_NAMES
+    // Hand-picked from the Python _vocabulary_generated.py at fbc8ee5 COMMISSION_ERROR_NAMES
     assert_eq!(commission_error_name(1), Some("motor_enabled"));
     assert_eq!(commission_error_name(14), Some("shutdown"));
     assert_eq!(commission_error_name(74), Some("cancelled"));
@@ -24,7 +24,7 @@ fn commission_error_names_match_python_tables() {
 
 #[test]
 fn level_names_match_python_tables() {
-    // From python/foci_trace/_vocabulary_generated.py LEVEL_NAMES
+    // From the Python _vocabulary_generated.py at fbc8ee5 LEVEL_NAMES
     assert_eq!(level_name(1), Some("info"));
     assert_eq!(level_name(2), Some("warn"));
     assert_eq!(level_name(3), Some("error"));
@@ -34,7 +34,7 @@ fn level_names_match_python_tables() {
 
 #[test]
 fn subsystem_names_match_python_tables() {
-    // From python/foci_trace/_vocabulary_generated.py SUBSYSTEM_NAMES
+    // From the Python _vocabulary_generated.py at fbc8ee5 SUBSYSTEM_NAMES
     assert_eq!(subsystem_name(1), Some("tmc_control"));
     assert_eq!(subsystem_name(6), Some("safety_shutdown"));
     assert_eq!(subsystem_name(7), Some("commissioning"));
@@ -44,7 +44,7 @@ fn subsystem_names_match_python_tables() {
 
 #[test]
 fn commissioning_event_names_match_python_tables() {
-    // From python/foci_trace/_vocabulary_generated.py COMMISSIONING_EVENT_NAMES
+    // From the Python _vocabulary_generated.py at fbc8ee5 COMMISSIONING_EVENT_NAMES
     assert_eq!(
         commissioning_event_name(100),
         Some("commission_engine_start")
@@ -60,7 +60,7 @@ fn commissioning_event_names_match_python_tables() {
 
 #[test]
 fn subsystem_constants_match_python() {
-    // From python/foci_trace/_vocabulary_generated.py
+    // From the Python _vocabulary_generated.py at fbc8ee5
     assert_eq!(SUBSYSTEM_TMC_CONTROL, 1);
     assert_eq!(SUBSYSTEM_STEP_TIMER, 2);
     assert_eq!(SUBSYSTEM_USB_TRACE, 3);
@@ -70,7 +70,7 @@ fn subsystem_constants_match_python() {
 
 #[test]
 fn event_constants_match_python() {
-    // From python/foci_trace/_vocabulary_generated.py
+    // From the Python _vocabulary_generated.py at fbc8ee5
     assert_eq!(EVENT_SPI_SAMPLE_DURATION, 11);
     assert_eq!(EVENT_PHASE_BOUNDARY, 12);
     assert_eq!(EVENT_COMMISSION_ENGINE_START, 100);
