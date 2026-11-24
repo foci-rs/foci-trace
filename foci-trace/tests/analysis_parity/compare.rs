@@ -83,16 +83,6 @@ impl Rules {
             .map(|(_, rule)| rule)
     }
 
-    /// A table that accepts every path matching one of `patterns`, used to name ported sections.
-    pub fn from_patterns(patterns: &[&str]) -> Self {
-        Self {
-            entries: patterns
-                .iter()
-                .map(|pattern| ((*pattern).to_string(), Rule::Exact))
-                .collect(),
-        }
-    }
-
     /// True when some rule pattern lies below `path`, so an empty or null container at `path`
     /// is accounted for by the rows of its elements. A `[]` suffix on the last token of either
     /// side is ignored, because an empty list has no element path of its own.

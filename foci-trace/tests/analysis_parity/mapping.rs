@@ -1,7 +1,6 @@
 //! Maps the Rust report into the JSON shape of the Python reference dump.
 //!
-//! Only the sections that are ported so far appear; each stage task extends this together with
-//! the harness's `PORTED_SECTIONS`.
+//! Every section of the Rust report appears, so each golden field with a rule is compared.
 
 use foci_trace_analysis::commissioning::{
     CommissioningEvent, CommissioningPhaseSpan, CommissioningRun,

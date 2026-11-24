@@ -74,44 +74,6 @@ pub static REQUIRED_OUTCOMES: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
         .collect()
 });
 
-/// The task whose output an outcome depends on; an outcome is enforced once its stage is ported.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Stage {
-    /// Ingest and device-level fields.
-    Ingest,
-    /// Segments, metrics, phase bounds and phase reports.
-    Phases,
-    /// Tracking lag and the sampler budget.
-    TrackingLag,
-    /// Commissioning runs.
-    Commissioning,
-    /// Paired CoreXY contours.
-    Contour,
-}
-
-/// The stage that owns `outcome`, or `None` for a name outside [`REQUIRED_OUTCOMES`].
-pub fn stage_of(outcome: &str) -> Option<Stage> {
-    if !REQUIRED_OUTCOMES.contains(outcome) {
-        return None;
-    }
-    Some(if outcome.starts_with("frame_v") {
-        Stage::Ingest
-    } else if outcome.starts_with("marker_")
-        || outcome.starts_with("event_log_")
-        || outcome.starts_with("velocity_tracking_")
-    {
-        Stage::Phases
-    } else if outcome.starts_with("tracking_lag_") || outcome.starts_with("sampler_budget_") {
-        Stage::TrackingLag
-    } else if outcome.starts_with("commissioning_") {
-        Stage::Commissioning
-    } else if outcome == "contour_paired" {
-        Stage::Contour
-    } else {
-        Stage::Ingest
-    })
-}
-
 /// What the predicates read: the Rust report plus the decoded frames the report was built from.
 pub struct RustFacts<'a> {
     /// The Rust report.
