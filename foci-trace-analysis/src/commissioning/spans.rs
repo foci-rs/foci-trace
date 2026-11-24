@@ -11,7 +11,7 @@ const FALLBACK_CLOCK_HZ: u64 = 84_000_000;
 /// One lifecycle phase span plus the samples correlated to it by timestamp.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct CommissioningPhaseSpan {
-    /// Firmware phase id.
+    /// Phase id.
     pub phase_id: i32,
     /// Phase name, or `Phase<id>` for an id outside the vocabulary.
     pub phase_name: String,
@@ -29,7 +29,7 @@ pub struct CommissioningPhaseSpan {
     pub critical_samples: u64,
     /// Control-detail samples of the run's boot and source inside the span plus tolerance.
     pub control_detail_samples: u64,
-    /// Caveats about this span.
+    /// Caveats.
     pub caveats: Vec<String>,
 }
 

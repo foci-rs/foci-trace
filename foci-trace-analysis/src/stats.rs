@@ -55,10 +55,12 @@ pub fn min_max<T: Copy + PartialOrd>(values: &[T]) -> Option<(T, T)> {
 
 /// Ordinary least-squares fit of `ys` against `xs`.
 ///
+/// `xs` and `ys` must have equal length.
+///
 /// Returns `None` for fewer than two points, zero variance in `xs`, or a slope whose magnitude
 /// is below `1e-9`.
 pub fn linear_fit(xs: &[f64], ys: &[f64]) -> Option<FittedTransform> {
-    if xs.len() < 2 || xs.len() != ys.len() {
+    if xs.len() < 2 {
         return None;
     }
     let n = xs.len() as f64;

@@ -98,8 +98,9 @@ pub fn ingest(
                 if reason == OPAQUE_UNKNOWN_FRAME_TYPE {
                     require_supported_protocol(device, &header)?;
                     ingested.note_protocol(header.protocol_version);
-                    let trace = ingested.device(device);
-                    trace.observe_header(&header, config.steady_after_s);
+                    ingested
+                        .device(device)
+                        .observe_header(&header, config.steady_after_s);
                 } else {
                     ingested.device(device).decode_errors += 1;
                 }

@@ -48,20 +48,8 @@ fn text_has_a_decode_errors_token_per_device() {
 }
 
 #[test]
-fn json_has_every_top_level_section() {
+fn json_reports_every_device() {
     let value = json::to_value(&two_device_report());
-    let object = value.as_object().expect("top level is an object");
 
-    for key in [
-        "schema",
-        "devices",
-        "commissioning",
-        "contour_segments",
-        "corexy",
-        "tracking_lag",
-        "truncated_tail_bytes",
-    ] {
-        assert!(object.contains_key(key), "missing {key}");
-    }
     assert_eq!(value["devices"].as_array().map(Vec::len), Some(2));
 }

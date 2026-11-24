@@ -3,9 +3,9 @@
 /// Selectors naming the two CoreXY motors whose contours are paired.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct CorexySelectors {
-    /// Selector for the A (plus) motor.
+    /// A (plus) motor.
     pub plus: String,
-    /// Selector for the B (minus) motor.
+    /// B (minus) motor.
     pub minus: String,
 }
 

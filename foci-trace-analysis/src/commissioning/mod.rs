@@ -46,11 +46,11 @@ const STATUS_INNER_ONLY: i32 = 2;
 /// One decoded commissioning event frame.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct CommissioningEvent {
-    /// Device index within the capture.
+    /// Device index.
     pub device_index: u16,
-    /// Boot id of the frame.
+    /// Boot id.
     pub boot_id: u32,
-    /// Device tick of the frame.
+    /// Device tick.
     pub timestamp_ticks: u64,
     /// Source index, the first event argument.
     pub source_index: i32,
@@ -71,7 +71,7 @@ pub struct CommissioningEvent {
 /// One commissioning, calibration or selftest engine run.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct CommissioningRun {
-    /// Device index within the capture.
+    /// Device index.
     pub device_index: u16,
     /// Boot id the run's events carry.
     pub boot_id: u32,
@@ -95,7 +95,7 @@ pub struct CommissioningRun {
     pub events: Vec<CommissioningEvent>,
     /// Phase spans in start order.
     pub phases: Vec<CommissioningPhaseSpan>,
-    /// Caveats about the run.
+    /// Caveats.
     pub caveats: Vec<String>,
 }
 
