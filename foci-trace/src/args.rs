@@ -15,6 +15,7 @@ pub enum Command {
     List(ListArgs),
     Record(RecordArgs),
     Decode(DecodeArgs),
+    Analyze(AnalyzeArgs),
 }
 
 #[derive(Debug, Args)]
@@ -86,4 +87,42 @@ pub struct DecodeArgs {
     /// Output JSONL format (required).
     #[arg(long, required = true)]
     pub jsonl: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct AnalyzeArgs {
+    /// Capture file to analyze, plain or zstd-compressed.
+    pub input: PathBuf,
+
+    /// Print the report as schema-versioned JSON instead of text.
+    #[arg(long)]
+    pub json: bool,
+
+    /// Seconds after motion start before steady-state statistics begin (default 10.0).
+    #[arg(long, value_parser = parse_finite_nonnegative_f64)]
+    pub steady_after_s: Option<f64>,
+
+    /// Idle gap in seconds that splits two motion segments (default 0.08).
+    #[arg(long, value_parser = parse_finite_nonnegative_f64)]
+    pub motion_gap_s: Option<f64>,
+
+    /// Minimum step travel for a segment to count as motion (default 1000).
+    #[arg(long)]
+    pub motion_min_steps: Option<i64>,
+
+    /// Selector (`dev<N>`, USB serial or metadata serial) of the CoreXY A motor.
+    #[arg(long, requires = "corexy_minus")]
+    pub corexy_plus: Option<String>,
+
+    /// Selector (`dev<N>`, USB serial or metadata serial) of the CoreXY B motor.
+    #[arg(long, requires = "corexy_plus")]
+    pub corexy_minus: Option<String>,
+
+    /// Maximum start-time difference in milliseconds for pairing contour segments (default 5.0).
+    #[arg(long, value_parser = parse_finite_nonnegative_f64)]
+    pub contour_pair_tolerance_ms: Option<f64>,
+
+    /// Millimetres of travel per motor revolution; adds a millimetre error to tracking lag.
+    #[arg(long, value_parser = parse_finite_nonnegative_f64)]
+    pub mm_per_rev: Option<f64>,
 }
