@@ -107,6 +107,28 @@ fn opaque_and_decode_error_both_count_as_decode_errors() {
     assert_eq!(only_device(events).decode_errors, 2);
 }
 
+#[test]
+fn opaque_unsupported_version_below_floor_refuses_the_device_by_name() {
+    for version in [0, 19] {
+        let mut header = decode_frame(&critical_header_bytes()).unwrap().header;
+        header.protocol_version = version;
+        let events = vec![
+            critical_frame(1, 1, 10),
+            CaptureEvent::Opaque {
+                device: 1,
+                host_ns: 0,
+                header,
+                reason: format!("{:?}", OpaqueReason::UnsupportedVersion),
+            },
+        ];
+        let error = analyze(events, &Config::default()).unwrap_err();
+        assert_eq!(
+            error,
+            AnalysisError::UnsupportedProtocol { device: 1, version }
+        );
+    }
+}
+
 fn critical_header_bytes() -> Vec<u8> {
     FrameBuilder::new(PROTOCOL, FRAME_TYPE_CRITICAL)
         .payload(critical(&CriticalFields::default()))

@@ -95,8 +95,8 @@ pub fn ingest(
                 reason,
                 ..
             } => {
+                require_supported_protocol(device, &header)?;
                 if reason == OPAQUE_UNKNOWN_FRAME_TYPE {
-                    require_supported_protocol(device, &header)?;
                     ingested.note_protocol(header.protocol_version);
                     ingested
                         .device(device)
