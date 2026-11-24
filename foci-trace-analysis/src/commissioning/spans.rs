@@ -9,7 +9,7 @@ use super::{CONTROL_DETAIL_HZ, CRITICAL_HZ, DEFAULT_BOUNDARY_TOLERANCE_S};
 const FALLBACK_CLOCK_HZ: u64 = 84_000_000;
 
 /// One lifecycle phase span plus the samples correlated to it by timestamp.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct CommissioningPhaseSpan {
     /// Firmware phase id.
     pub phase_id: i32,

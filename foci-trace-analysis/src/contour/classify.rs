@@ -8,7 +8,8 @@ pub const ALONG_DOMINANT_CROSS_RATIO: f64 = 0.25;
 pub const CROSS_DOMINANT_CROSS_RATIO: f64 = 0.5;
 
 /// What a contour segment's error looks like.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ContourClass {
     /// Trace gaps make the segment unusable.
     Inconclusive,

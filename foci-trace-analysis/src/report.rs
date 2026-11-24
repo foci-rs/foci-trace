@@ -10,7 +10,7 @@ use crate::phase::{BoundarySource, PhaseName, PostDiscriminator};
 pub use crate::tracking_lag::TrackingLagReport;
 
 /// Host-side loss totals for one device.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize)]
 pub struct HostLossReport {
     /// Frames dropped by channel overflow.
     pub channel_drops: u64,
@@ -21,7 +21,7 @@ pub struct HostLossReport {
 }
 
 /// Near-limit current authority of one motion segment.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct CurrentAuthority {
     /// Samples whose torque target is at least 80 percent of the torque limit.
     pub near_limit_samples: usize,
@@ -54,7 +54,7 @@ pub struct CurrentAuthority {
 }
 
 /// Phase-focused summary of one time bucket of a motion segment.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct PhaseReport {
     /// Which bucket this is.
     pub name: PhaseName,
@@ -127,7 +127,7 @@ pub struct PhaseReport {
 }
 
 /// One motion segment with its metrics and phase reports.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize)]
 pub struct SegmentReport {
     /// Position of the segment across all boots of the device, in report order.
     pub segment_index: usize,
@@ -196,7 +196,7 @@ pub struct SegmentReport {
 }
 
 /// Per-device results; segment and phase fields arrive with the stages that fill them.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize)]
 pub struct DeviceReport {
     /// Device index within the capture.
     pub device_index: u16,
@@ -243,7 +243,7 @@ pub struct DeviceReport {
 }
 
 /// One paired CoreXY contour segment: commanded-minus-actual error projected on its path.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct ContourSegment {
     /// Position of the segment among the capture's contour segments.
     pub segment_index: usize,
@@ -282,7 +282,7 @@ pub struct ContourSegment {
 }
 
 /// Complete analysis of one capture.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize)]
 pub struct Report {
     /// Per-device reports.
     pub devices: Vec<DeviceReport>,

@@ -1,7 +1,7 @@
 //! Analysis tuning knobs.
 
 /// Selectors naming the two CoreXY motors whose contours are paired.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct CorexySelectors {
     /// Selector for the A (plus) motor.
     pub plus: String,

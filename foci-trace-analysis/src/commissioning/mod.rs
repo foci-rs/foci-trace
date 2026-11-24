@@ -44,7 +44,7 @@ const STATUS_ACCEPTED_WITH_WARNINGS: i32 = 1;
 const STATUS_INNER_ONLY: i32 = 2;
 
 /// One decoded commissioning event frame.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct CommissioningEvent {
     /// Device index within the capture.
     pub device_index: u16,
@@ -69,7 +69,7 @@ pub struct CommissioningEvent {
 }
 
 /// One commissioning, calibration or selftest engine run.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct CommissioningRun {
     /// Device index within the capture.
     pub device_index: u16,
@@ -100,7 +100,7 @@ pub struct CommissioningRun {
 }
 
 /// Commissioning analysis of a whole capture.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize)]
 pub struct CommissioningReport {
     /// Runs in order of first appearance.
     pub runs: Vec<CommissioningRun>,

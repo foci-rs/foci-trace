@@ -233,6 +233,8 @@ name = "foci-trace-analysis"
 version = "0.1.0"
 dependencies = [
  "foci-trace-proto",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 

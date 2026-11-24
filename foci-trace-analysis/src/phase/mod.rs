@@ -31,7 +31,8 @@ impl PhaseClass {
 }
 
 /// Where a segment's cruise bounds came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum BoundarySource {
     /// Firmware phase-boundary events accepted by every check.
     FirmwareMarker,
@@ -50,7 +51,8 @@ impl BoundarySource {
 }
 
 /// The time bucket of a motion segment a phase report covers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PhaseName {
     /// From the segment start to the cruise start.
     Accel,
@@ -59,6 +61,7 @@ pub enum PhaseName {
     /// From the cruise end to the segment end.
     Decel,
     /// The 500 ms after the segment end.
+    #[serde(rename = "post_0_500ms")]
     Post,
 }
 
@@ -75,7 +78,8 @@ impl PhaseName {
 }
 
 /// What the post-move window says about the control loop.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PostDiscriminator {
     /// Torque or voltage stayed active after the move.
     LoopActive,

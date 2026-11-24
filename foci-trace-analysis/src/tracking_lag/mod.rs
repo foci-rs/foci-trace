@@ -48,7 +48,7 @@ pub const BOARD_THRESHOLD_CYCLES: &[(&str, u32)] = &[
 ];
 
 /// Identity of one servo channel within one device and boot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub struct ChannelKey {
     /// Device index within the capture.
     pub device_index: u16,
@@ -59,7 +59,7 @@ pub struct ChannelKey {
 }
 
 /// One steady-cruise window and the tracking lag measured across it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct CruiseSegment {
     /// Channel the window belongs to.
     pub channel: ChannelKey,
@@ -94,7 +94,8 @@ pub struct CruiseSegment {
 }
 
 /// Why a motion run did not yield a cruise segment.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SkipReason {
     /// Fewer than two valid frames, or fewer than [`MIN_VALID_FRAMES`] in the window.
     FewValidFrames,
@@ -119,7 +120,7 @@ impl SkipReason {
 }
 
 /// A motion run that did not qualify as a measurable cruise window.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct SkippedRun {
     /// Channel the run belongs to.
     pub channel: ChannelKey,
@@ -132,7 +133,8 @@ pub struct SkippedRun {
 }
 
 /// Why a device's sampler budget could not be bracketed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum UnbracketedReason {
     /// No board status frame carried the sampler counters.
     NoBoardStatusSource,
@@ -160,7 +162,7 @@ impl UnbracketedReason {
 }
 
 /// Sampler-overrun verdict for one device.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct SamplerBudget {
     /// Device index within the capture.
     pub device_index: u16,
@@ -195,7 +197,7 @@ impl SamplerBudget {
 }
 
 /// Everything the tracking-lag pass derived from one capture.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize)]
 pub struct TrackingLagReport {
     /// Why tracking lag is unavailable, when a frame predates [`MIN_TRACKING_LAG_PROTOCOL`].
     pub refused: Option<String>,

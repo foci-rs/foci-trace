@@ -11,7 +11,8 @@ use crate::phase::{PHASE_CRUISE_PLATEAU_FRACTION, PHASE_MIN_EDGE_SAMPLES, PhaseC
 const STATUS_SOURCE_KINDS_REPORTING_DROPPED_EVENT_LOG: [u8; 2] = [0, 2];
 
 /// The first failing marker check, in the order Python runs them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RejectionReason {
     /// A boundary names a class outside accel, cruise and decel.
     InvalidClass,
@@ -32,7 +33,8 @@ pub enum RejectionReason {
 }
 
 /// Outcome of the marker-based boundary search for one segment.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum BoundaryDecision {
     /// No marker of the channel lies in the window.
     NoMarkers,

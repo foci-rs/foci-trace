@@ -8,6 +8,7 @@ pub mod ingest;
 pub mod input;
 pub mod metrics;
 pub mod phase;
+pub mod render;
 pub mod report;
 pub mod segment;
 pub mod stats;
