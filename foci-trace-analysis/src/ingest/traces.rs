@@ -65,6 +65,8 @@ pub struct CriticalObs {
     pub ud_limited: i16,
     /// Limited q voltage.
     pub uq_limited: i16,
+    /// Q-axis current carried by the critical frame itself (protocol 4 only).
+    pub foc_iq: Option<i16>,
     /// Cached acceleration feedforward torque offset.
     pub accel_feedforward_offset: i32,
     /// Acceleration feedforward gain in permille.
@@ -89,7 +91,7 @@ impl CriticalObs {
     /// Build the observation from a decoded critical frame.
     ///
     /// Protocols 20 and later carry the torque pair in `interim_pid_torque_target_actual`; the
-    /// protocol 4 current-path fields never occur above the floor, so they are not read.
+    /// protocol 4 current-path fields are read only for `foc_iq`.
     pub fn new(header: &FrameHeader, host_ns: u64, critical: &Critical) -> Self {
         let (actual_torque, torque_target) =
             i16_pair(critical.interim_pid_torque_target_actual.unwrap_or(0));
@@ -107,6 +109,7 @@ impl CriticalObs {
             uq_requested,
             ud_limited,
             uq_limited,
+            foc_iq: critical.interim_foc_iq_id.map(|packed| i16_pair(packed).1),
             accel_feedforward_offset: critical.cached_accel_torque_offset,
             accel_feedforward_gain: critical.accel_feedforward_gain_permille,
             accel_feedforward_flags: critical.accel_feedforward_flags,

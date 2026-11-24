@@ -5,15 +5,19 @@
 //! command minus the step position the fit infers from the actual position.
 
 use crate::ingest::traces::CriticalObs;
-use crate::stats::{FittedTransform, linear_fit, rms_peak};
+use crate::stats::{FittedTransform, linear_fit, median, rms_peak};
 
-/// Root-mean-square and peak fitted error of a segment, in steps.
+/// Root-mean-square, peak, median and final fitted error of a sample set, in steps.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct FitStats {
     /// Root-mean-square residual.
     pub rms: f64,
     /// Largest absolute residual.
     pub peak: f64,
+    /// Median signed residual.
+    pub median: f64,
+    /// Signed residual of the last sample.
+    pub final_residual: f64,
 }
 
 /// Least-squares fit of the actual position against the step position.
@@ -28,10 +32,26 @@ pub fn fit_segment(samples: &[&CriticalObs]) -> Option<FittedTransform> {
     linear_fit(&steps, &actuals)
 }
 
+/// Residual of `sample` under `transform` against `command` instead of its own step position.
+pub fn residual_against(command: i32, sample: &CriticalObs, transform: &FittedTransform) -> f64 {
+    f64::from(command)
+        - (f64::from(sample.tmc_position_actual) - transform.intercept) / transform.slope
+}
+
 /// Residual of `sample` under `transform`, in steps.
 pub fn residual(sample: &CriticalObs, transform: &FittedTransform) -> f64 {
-    f64::from(sample.step_position)
-        - (f64::from(sample.tmc_position_actual) - transform.intercept) / transform.slope
+    residual_against(sample.step_position, sample, transform)
+}
+
+/// Summary of `residuals`; all zero when empty.
+pub fn residual_stats(residuals: &[f64]) -> FitStats {
+    let (rms, peak) = rms_peak(residuals);
+    FitStats {
+        rms,
+        peak,
+        median: median(residuals).unwrap_or(0.0),
+        final_residual: residuals.last().copied().unwrap_or(0.0),
+    }
 }
 
 /// Fitted error of `samples`; zero when no fit exists.
@@ -40,8 +60,7 @@ pub fn fitted_error(samples: &[&CriticalObs]) -> FitStats {
         return FitStats::default();
     };
     let residuals: Vec<f64> = samples.iter().map(|s| residual(s, &transform)).collect();
-    let (rms, peak) = rms_peak(&residuals);
-    FitStats { rms, peak }
+    residual_stats(&residuals)
 }
 
 #[cfg(test)]
@@ -78,6 +97,14 @@ mod tests {
         let refs: Vec<&CriticalObs> = samples.iter().collect();
         assert_eq!(fit_segment(&refs), None);
         assert_eq!(fitted_error(&refs), FitStats::default());
+    }
+
+    #[test]
+    fn residual_stats_reports_median_and_final_residual() {
+        let stats = residual_stats(&[3.0, -1.0, 2.0, 10.0]);
+        assert_eq!(stats.median, 2.5);
+        assert_eq!(stats.final_residual, 10.0);
+        assert_eq!(stats.peak, 10.0);
     }
 
     #[test]

@@ -18,6 +18,7 @@ pub fn critical_at(ticks: u64) -> CriticalObs {
         uq_requested: 0,
         ud_limited: 0,
         uq_limited: 0,
+        foc_iq: None,
         accel_feedforward_offset: 0,
         accel_feedforward_gain: 0,
         accel_feedforward_flags: 0,
