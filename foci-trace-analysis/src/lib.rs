@@ -2,6 +2,7 @@
 
 pub mod config;
 pub mod error;
+pub mod ingest;
 pub mod input;
 pub mod report;
 pub mod stats;
