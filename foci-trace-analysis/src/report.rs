@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::config::CorexySelectors;
+pub use crate::contour::ContourClass;
 use crate::phase::bounds::BoundaryDecision;
 use crate::phase::{BoundarySource, PhaseName, PostDiscriminator};
 pub use crate::tracking_lag::TrackingLagReport;
@@ -243,9 +245,44 @@ pub struct DeviceReport {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CommissioningReport {}
 
-/// One paired CoreXY contour segment; fields arrive with the contour stage.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct ContourSegment {}
+/// One paired CoreXY contour segment: commanded-minus-actual error projected on its path.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ContourSegment {
+    /// Position of the segment among the capture's contour segments.
+    pub segment_index: usize,
+    /// Paired samples in the segment.
+    pub samples: usize,
+    /// Seconds from the first to the last pair.
+    pub duration_s: f64,
+    /// Commanded X travel in steps.
+    pub delta_x: f64,
+    /// Commanded Y travel in steps.
+    pub delta_y: f64,
+    /// Root-mean-square error along the path in steps.
+    pub along_rms: f64,
+    /// Peak error magnitude along the path in steps.
+    pub along_peak: f64,
+    /// Root-mean-square error across the path in steps.
+    pub cross_rms: f64,
+    /// Peak error magnitude across the path in steps.
+    pub cross_peak: f64,
+    /// Along-path error of the last pair in steps.
+    pub final_along: f64,
+    /// Cross-path error of the last pair in steps.
+    pub final_cross: f64,
+    /// Geometric class of the error, ignoring trace quality and settling.
+    pub path_classification: ContourClass,
+    /// Class of the error after trace-gap and post-move caveats.
+    pub classification: ContourClass,
+    /// True when an overlapping segment's critical stream has a suspect gap.
+    pub position_trace_gap: bool,
+    /// True when an overlapping segment's control-detail or current-path stream has a suspect gap.
+    pub support_trace_gap: bool,
+    /// Loop state after the move; `LoopActive` wins over `SettlingPossible`.
+    pub post_discriminator: Option<PostDiscriminator>,
+    /// Largest host-time distance between the two motors of a pair, in milliseconds.
+    pub max_pair_delta_ms: f64,
+}
 
 /// Complete analysis of one capture.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -256,6 +293,8 @@ pub struct Report {
     pub commissioning: Option<CommissioningReport>,
     /// Paired CoreXY contour segments.
     pub contour_segments: Vec<ContourSegment>,
+    /// The CoreXY selectors the contour analysis ran with.
+    pub corexy: Option<CorexySelectors>,
     /// Tracking-lag results, when available.
     pub tracking_lag: Option<TrackingLagReport>,
     /// Bytes of an incomplete trailing record, or zero.

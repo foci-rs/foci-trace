@@ -1,6 +1,7 @@
 //! Pure analysis of decoded FOCI trace events.
 
 pub mod config;
+pub mod contour;
 pub mod error;
 pub mod ingest;
 pub mod input;
@@ -47,8 +48,14 @@ pub fn analyze(
         .devices
         .values()
         .any(|device| !device.frame_counts.is_empty());
+    let contour_segments = match &config.corexy {
+        Some(selectors) => contour::contour(&ingested, selectors, config)?,
+        None => Vec::new(),
+    };
     Ok(Report {
         devices,
+        contour_segments,
+        corexy: config.corexy.clone(),
         tracking_lag: has_frames.then(|| tracking_lag::tracking_lag(&ingested, config)),
         truncated_tail_bytes: ingested.truncated_tail_bytes,
         ..Report::default()
