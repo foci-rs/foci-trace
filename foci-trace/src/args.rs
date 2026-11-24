@@ -66,6 +66,16 @@ fn parse_nonzero_usize(value: &str) -> Result<usize, String> {
     Ok(parsed)
 }
 
+fn parse_nonnegative_i64(value: &str) -> Result<i64, String> {
+    let parsed = value
+        .parse::<i64>()
+        .map_err(|err| format!("invalid integer: {err}"))?;
+    if parsed < 0 {
+        return Err("value must be non-negative".to_string());
+    }
+    Ok(parsed)
+}
+
 fn parse_finite_nonnegative_f64(value: &str) -> Result<f64, String> {
     let parsed = value
         .parse::<f64>()
@@ -107,7 +117,7 @@ pub struct AnalyzeArgs {
     pub motion_gap_s: Option<f64>,
 
     /// Minimum step travel for a segment to count as motion (default 1000).
-    #[arg(long)]
+    #[arg(long, value_parser = parse_nonnegative_i64)]
     pub motion_min_steps: Option<i64>,
 
     /// Selector (`dev<N>`, USB serial or metadata serial) of the CoreXY A motor.
