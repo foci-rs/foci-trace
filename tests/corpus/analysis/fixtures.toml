@@ -1,0 +1,138 @@
+# Real-capture fixtures. Goldens are real/<name>.json, produced by dump_reference.py --fixture <name>.
+# `covers` lists the required outcomes that are non-empty in the golden (see selection.md).
+
+[[fixture]]
+name = "empty-header-only"
+capture = "real/empty-header-only.cap"
+expect = "report"
+covers = [
+]
+
+[[fixture]]
+name = "v20-no-metadata"
+capture = "real/v20-no-metadata.cap"
+expect = "report"
+covers = [
+    "frame_v20_control_detail",
+    "frame_v20_critical",
+    "frame_v20_status",
+]
+
+[[fixture]]
+name = "v20-autotune-run15"
+capture = "real/v20-autotune-run15.cap"
+expect = "report"
+covers = [
+    "commissioning_complete",
+    "commissioning_partial",
+    "frame_v20_control_detail",
+    "frame_v20_critical",
+    "frame_v20_event",
+    "frame_v20_metadata",
+    "frame_v20_status",
+    "velocity_tracking_present",
+]
+
+[[fixture]]
+name = "v20-offset-fix-run07"
+capture = "real/v20-offset-fix-run07.cap"
+expect = "report"
+covers = [
+    "commissioning_complete",
+    "frame_v20_control_detail",
+    "frame_v20_critical",
+    "frame_v20_event",
+    "frame_v20_metadata",
+    "frame_v20_status",
+    "velocity_tracking_present",
+]
+
+[[fixture]]
+name = "v20-truncated-tail"
+capture = "real/v20-truncated-tail.cap"
+expect = "report"
+covers = [
+    "commissioning_complete",
+    "commissioning_partial",
+    "frame_v20_control_detail",
+    "frame_v20_critical",
+    "frame_v20_event",
+    "frame_v20_metadata",
+    "frame_v20_status",
+    "truncated_tail",
+    "velocity_tracking_present",
+]
+
+[[fixture]]
+name = "v22-row1-skips-events"
+capture = "real/v22-row1-skips-events.cap"
+expect = "report"
+covers = [
+    "commissioning_complete",
+    "frame_v22_control_detail",
+    "frame_v22_critical",
+    "frame_v22_event",
+    "frame_v22_metadata",
+    "frame_v22_status",
+    "sampler_budget_bracketed",
+    "tracking_lag_segment",
+    "tracking_lag_skip_few_valid_frames",
+    "tracking_lag_skip_short_window",
+    "velocity_tracking_present",
+]
+
+[[fixture]]
+name = "v22-row6-clean"
+capture = "real/v22-row6-clean.cap"
+expect = "report"
+covers = [
+    "frame_v22_control_detail",
+    "frame_v22_critical",
+    "frame_v22_metadata",
+    "frame_v22_status",
+    "sampler_budget_bracketed",
+    "tracking_lag_segment",
+    "velocity_tracking_present",
+]
+
+[[fixture]]
+name = "v22-row5b-skips"
+capture = "real/v22-row5b-skips.cap"
+expect = "report"
+covers = [
+    "frame_v22_control_detail",
+    "frame_v22_critical",
+    "frame_v22_metadata",
+    "frame_v22_status",
+    "sampler_budget_bracketed",
+    "tracking_lag_segment",
+    "tracking_lag_skip_few_valid_frames",
+    "tracking_lag_skip_short_window",
+    "velocity_tracking_present",
+]
+
+[[fixture]]
+name = "v22-row6-alt-config"
+capture = "real/v22-row6-clean.cap"
+steady_after_s = 2.0
+motion_gap_s = 0.05
+motion_min_steps = 500
+mm_per_rev = 40.0
+expect = "report"
+covers = [
+    "frame_v22_control_detail",
+    "frame_v22_critical",
+    "frame_v22_metadata",
+    "frame_v22_status",
+    "sampler_budget_bracketed",
+    "tracking_lag_segment",
+    "velocity_tracking_present",
+]
+
+# Differences from the Python report that the Rust port is expected to show; empty until the
+# parity harness lists them.
+# [[allow]]
+# fixture = ""
+# field = ""
+# reason = ""
+# rust_expected = null
