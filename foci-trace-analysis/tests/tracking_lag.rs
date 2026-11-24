@@ -147,6 +147,30 @@ fn cruise_window_is_scored_from_the_chip_error() {
 }
 
 #[test]
+fn channels_report_in_global_first_appearance_order_across_interleaved_boots() {
+    let mut capture = Capture::new(22);
+    let resume_ms = capture.cruise(2, 0, 200);
+    capture.cruise(1, 0, 200);
+    capture.critical_with(3, 0, CRUISE_RPM, 0, None);
+    capture.cruise(2, resume_ms, 200);
+    let report = lag_of(&capture);
+    let segment_boots: Vec<u32> = report
+        .segments
+        .iter()
+        .map(|segment| segment.channel.boot_id)
+        .collect();
+    let skipped_boots: Vec<u32> = report
+        .skipped
+        .iter()
+        .map(|run| run.channel.boot_id)
+        .collect();
+    let mut segment_order = segment_boots.clone();
+    segment_order.dedup();
+    assert_eq!(segment_order, [2, 1], "segments {segment_boots:?}");
+    assert_eq!(skipped_boots, [3]);
+}
+
+#[test]
 fn reverse_cruise_reports_the_same_lag_with_the_sign_of_travel_removed() {
     let mut forward = Capture::new(22);
     forward.shaped_cruise(200, 2, CRUISE_RPM, CRUISE_ERROR_UNITS, false);
