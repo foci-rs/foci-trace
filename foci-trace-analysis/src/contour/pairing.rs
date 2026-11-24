@@ -6,7 +6,7 @@ use super::projection::corexy_to_xy;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MotorSample {
     /// Host receive time in nanoseconds.
-    pub host_ns: i64,
+    pub host_ns: u64,
     /// Commanded step position.
     pub commanded: f64,
     /// Chip-reported actual position.
@@ -17,7 +17,7 @@ pub struct MotorSample {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PairedMotorSample {
     /// Midpoint of the two host receive times (floored).
-    pub host_ns: i64,
+    pub host_ns: u64,
     /// Plus-motor sample.
     pub plus: MotorSample,
     /// Minus-motor sample.
@@ -36,13 +36,18 @@ impl PairedMotorSample {
     }
 }
 
+/// Floor of `(a + b) / 2` without overflowing `u64`.
+fn midpoint_floor(a: u64, b: u64) -> u64 {
+    ((u128::from(a) + u128::from(b)) / 2) as u64
+}
+
 /// Pair plus and minus samples by nearest host receive time within `tolerance_ns`.
 ///
 /// Each minus sample is used at most once; inputs need not be sorted.
 pub fn pair_samples(
     plus_samples: &[MotorSample],
     minus_samples: &[MotorSample],
-    tolerance_ns: i64,
+    tolerance_ns: u64,
 ) -> Vec<PairedMotorSample> {
     let mut plus_sorted = plus_samples.to_vec();
     let mut minus_sorted = minus_samples.to_vec();
@@ -54,7 +59,7 @@ pub fn pair_samples(
         if minus_index >= minus_sorted.len() {
             break;
         }
-        let distance = |index: usize| (minus_sorted[index].host_ns - plus.host_ns).abs();
+        let distance = |index: usize| minus_sorted[index].host_ns.abs_diff(plus.host_ns);
         while minus_index + 1 < minus_sorted.len()
             && distance(minus_index + 1) <= distance(minus_index)
         {
@@ -68,7 +73,7 @@ pub fn pair_samples(
             continue;
         }
         pairs.push(PairedMotorSample {
-            host_ns: (plus.host_ns + minus.host_ns).div_euclid(2),
+            host_ns: midpoint_floor(plus.host_ns, minus.host_ns),
             plus,
             minus,
         });
@@ -99,7 +104,7 @@ fn push_group(
 /// `gap_ns`, keeping groups that travel at least `min_delta` steps.
 pub fn pair_groups(
     pairs: &[PairedMotorSample],
-    gap_ns: i64,
+    gap_ns: u64,
     min_delta: f64,
 ) -> Vec<Vec<PairedMotorSample>> {
     let mut groups = Vec::new();
@@ -109,7 +114,7 @@ pub fn pair_groups(
     };
     let mut previous = first;
     for &pair in &pairs[1..] {
-        if pair.host_ns - previous.host_ns > gap_ns {
+        if pair.host_ns.abs_diff(previous.host_ns) > gap_ns {
             push_group(&mut groups, std::mem::take(&mut current), min_delta);
         } else if previous.commanded_xy() != pair.commanded_xy() {
             if current.is_empty() {

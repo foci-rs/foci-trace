@@ -81,7 +81,7 @@ fn pair_capture(plus: &[Sample], minus: &[Sample]) -> Vec<CaptureEvent> {
     events
 }
 
-fn sample(host_ns: i64, commanded: f64, actual: f64) -> MotorSample {
+fn sample(host_ns: u64, commanded: f64, actual: f64) -> MotorSample {
     MotorSample {
         host_ns,
         commanded,
@@ -89,7 +89,7 @@ fn sample(host_ns: i64, commanded: f64, actual: f64) -> MotorSample {
     }
 }
 
-fn pair(host_ns: i64, plus_commanded: f64, minus_commanded: f64) -> PairedMotorSample {
+fn pair(host_ns: u64, plus_commanded: f64, minus_commanded: f64) -> PairedMotorSample {
     PairedMotorSample {
         host_ns,
         plus: sample(host_ns, plus_commanded, 0.0),
@@ -147,6 +147,32 @@ fn pairing_midpoint_floors_and_uses_each_minus_once() {
 }
 
 #[test]
+fn pairing_handles_timestamps_beyond_i64_range() {
+    for base in [i64::MAX as u64 / 2 + 7, i64::MAX as u64 + 10, u64::MAX - 5] {
+        let plus = [sample(base, 0.0, 0.0)];
+        let minus = [sample(base + 3, 0.0, 0.0)];
+        let pairs = pair_samples(&plus, &minus, 5);
+        assert_eq!(pairs.len(), 1);
+        assert_eq!(pairs[0].host_ns, base + 1);
+    }
+    let plus = [sample(u64::MAX, 0.0, 0.0)];
+    let minus = [sample(u64::MAX - 1, 0.0, 0.0)];
+    assert_eq!(pair_samples(&plus, &minus, 5)[0].host_ns, u64::MAX - 1);
+    let far = [sample(0, 0.0, 0.0)];
+    assert!(pair_samples(&plus, &far, u64::MAX - 1).is_empty());
+}
+
+#[test]
+fn pair_groups_split_on_gaps_above_i64_range() {
+    let base = i64::MAX as u64 + 1_000;
+    let mut pairs: Vec<PairedMotorSample> = (0..4)
+        .map(|i| pair(base + i * 10, i as f64 * 100.0, 0.0))
+        .collect();
+    pairs.extend((0..4).map(|i| pair(u64::MAX - 100 + i * 10, i as f64 * 100.0, 0.0)));
+    assert_eq!(pair_groups(&pairs, 100, 100.0).len(), 2);
+}
+
+#[test]
 fn projection_of_pure_x_move_has_zero_cross_error() {
     let (along, cross) = project_path_error((0.0, 0.0), (100.0, 0.0), (50.0, 0.0), (47.0, 0.0));
     assert_eq!((along, cross), (3.0, 0.0));
@@ -196,7 +222,7 @@ fn phase_classification_applies_gap_and_post_move_caveats() {
 
 #[test]
 fn pair_group_split_on_gap() {
-    let moving = |start: i64| -> Vec<PairedMotorSample> {
+    let moving = |start: u64| -> Vec<PairedMotorSample> {
         (0..4)
             .map(|i| pair(start + i * 10, 100.0 * i as f64, 100.0 * i as f64))
             .collect()

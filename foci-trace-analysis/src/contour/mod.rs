@@ -30,8 +30,8 @@ const NS_PER_S: f64 = 1_000_000_000.0;
 
 /// A motion segment's host-time extent with its report.
 struct SegmentSpan {
-    start_ns: i64,
-    end_ns: i64,
+    start_ns: u64,
+    end_ns: u64,
     report: SegmentReport,
 }
 
@@ -66,7 +66,7 @@ fn motor_samples(device: &DeviceTrace) -> Vec<MotorSample> {
         .iter()
         .flat_map(|&boot| device.boots[boot].critical.iter())
         .map(|obs| MotorSample {
-            host_ns: obs.host_ns as i64,
+            host_ns: obs.host_ns,
             commanded: f64::from(obs.step_position),
             actual: f64::from(obs.tmc_position_actual),
         })
@@ -82,7 +82,7 @@ fn segment_spans(device: &DeviceTrace, config: &Config) -> Vec<SegmentSpan> {
         .zip(segment_reports(device, config))
         .map(|(group, report)| {
             let samples = source_samples(&device.boots[group.boot_index], group.source);
-            let hosts = samples[group.range].iter().map(|obs| obs.host_ns as i64);
+            let hosts = samples[group.range].iter().map(|obs| obs.host_ns);
             SegmentSpan {
                 start_ns: hosts.clone().min().expect("a motion group has samples"),
                 end_ns: hosts.max().expect("a motion group has samples"),
@@ -163,13 +163,13 @@ fn contour_segment(
     let post = post_discriminator(overlapping);
     let max_pair_delta_ns = pairs
         .iter()
-        .map(|pair| (pair.plus.host_ns - pair.minus.host_ns).abs())
+        .map(|pair| pair.plus.host_ns.abs_diff(pair.minus.host_ns))
         .max()
         .unwrap_or(0);
     ContourSegment {
         segment_index,
         samples: pairs.len(),
-        duration_s: (pairs[pairs.len() - 1].host_ns - pairs[0].host_ns) as f64 / NS_PER_S,
+        duration_s: pairs[pairs.len() - 1].host_ns.abs_diff(pairs[0].host_ns) as f64 / NS_PER_S,
         delta_x: end.0 - start.0,
         delta_y: end.1 - start.1,
         along_rms,
@@ -199,9 +199,9 @@ pub fn contour(
 ) -> Result<Vec<ContourSegment>, AnalysisError> {
     let plus = select_device(ingested, &selectors.plus)?;
     let minus = select_device(ingested, &selectors.minus)?;
-    let tolerance_ns = (config.contour_pair_tolerance_ms * NS_PER_MS) as i64;
+    let tolerance_ns = (config.contour_pair_tolerance_ms * NS_PER_MS) as u64;
     let pairs = pair_samples(&motor_samples(plus), &motor_samples(minus), tolerance_ns);
-    let gap_ns = (config.motion_gap_s * NS_PER_S) as i64;
+    let gap_ns = (config.motion_gap_s * NS_PER_S) as u64;
     let groups = pair_groups(&pairs, gap_ns, config.motion_min_steps as f64);
     let mut spans = segment_spans(plus, config);
     spans.extend(segment_spans(minus, config));
