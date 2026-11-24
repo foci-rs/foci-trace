@@ -71,6 +71,30 @@ impl Capture {
         from_ms + 2 * frames
     }
 
+    /// Frames every `step_ms` from ms 0 with the given chip velocity, error and clamp flag.
+    fn shaped_cruise(
+        &mut self,
+        frames: u64,
+        step_ms: u64,
+        velocity: i32,
+        error: i32,
+        clamped: bool,
+    ) {
+        for index in 0..frames {
+            let builder = FrameBuilder::new(self.protocol, FRAME_TYPE_CRITICAL)
+                .boot_id(1)
+                .ticks(index * step_ms * TICKS_PER_MS)
+                .payload(critical(&CriticalFields {
+                    pid_velocity_actual: velocity,
+                    position_error: error,
+                    cached_pid_velocity_offset: 10,
+                    cached_velocity_clamped: clamped,
+                    ..CriticalFields::default()
+                }));
+            self.push(builder, None);
+        }
+    }
+
     fn board_status(&mut self, boot_id: u32, ms: u64, pressure: u32, cycles: u32, flags: u8) {
         let builder = FrameBuilder::new(self.protocol, FRAME_TYPE_STATUS)
             .source(SOURCE_KIND_BOARD, SOURCE_INDEX_NA)
@@ -120,6 +144,38 @@ fn cruise_window_is_scored_from_the_chip_error() {
     assert_eq!(segment.interval_median_ms, 2.0);
     assert!(!segment.sparse);
     assert!(report.skipped.is_empty());
+}
+
+#[test]
+fn reverse_cruise_reports_the_same_lag_with_the_sign_of_travel_removed() {
+    let mut forward = Capture::new(22);
+    forward.shaped_cruise(200, 2, CRUISE_RPM, CRUISE_ERROR_UNITS, false);
+    let mut reverse = Capture::new(22);
+    reverse.shaped_cruise(200, 2, -CRUISE_RPM, -CRUISE_ERROR_UNITS, false);
+    let forward = lag_of(&forward).segments[0].clone();
+    let reverse = lag_of(&reverse).segments[0].clone();
+    assert_eq!(reverse.speed_rpm, -100.0);
+    assert!(reverse.lag_ms > 0.0);
+    assert!((reverse.lag_ms - forward.lag_ms).abs() < 1e-12);
+}
+
+#[test]
+fn clamped_feedforward_marks_the_segment() {
+    let mut capture = Capture::new(22);
+    capture.shaped_cruise(200, 2, CRUISE_RPM, CRUISE_ERROR_UNITS, true);
+    let report = lag_of(&capture);
+    assert!(report.segments[0].clamped);
+    assert!(!report.segments[0].sparse);
+}
+
+#[test]
+fn slow_frame_cadence_marks_the_segment_sparse() {
+    let mut capture = Capture::new(22);
+    capture.shaped_cruise(100, 4, CRUISE_RPM, CRUISE_ERROR_UNITS, false);
+    let report = lag_of(&capture);
+    assert_eq!(report.segments.len(), 1);
+    assert!(report.segments[0].sparse);
+    assert_eq!(report.segments[0].interval_median_ms, 4.0);
 }
 
 #[test]
@@ -417,4 +473,24 @@ fn sampler_budget_across_a_reboot_is_not_bracketed() {
         report.budgets[0].reason,
         Some(UnbracketedReason::RebootDuringCapture)
     );
+}
+
+#[test]
+fn sampler_budget_without_board_status_names_the_missing_source() {
+    let mut capture = Capture::new(22);
+    capture.cruise(1, 0, 200);
+    let report = lag_of(&capture);
+    assert_eq!(
+        report.budgets[0].reason,
+        Some(UnbracketedReason::NoBoardStatusSource)
+    );
+}
+
+#[test]
+fn sampler_budget_without_motion_is_not_bracketed() {
+    let mut capture = Capture::new(22);
+    capture.board_status(1, 0, 0, 0, 0);
+    capture.critical_with(1, 10, 0, 0, None);
+    let report = lag_of(&capture);
+    assert_eq!(report.budgets[0].reason, Some(UnbracketedReason::NoMotion));
 }
