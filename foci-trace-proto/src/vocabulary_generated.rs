@@ -148,6 +148,7 @@ pub fn commission_error_name(code: u8) -> Option<&'static str> {
         122 => Some("resistance_bus_voltage_out_of_range"),
         123 => Some("discovery_hard_clip"),
         124 => Some("discovery_current_guard_status"),
+        125 => Some("gain_floor_axis_not_at_rest"),
         _ => None,
     }
 }
