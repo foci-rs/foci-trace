@@ -21,12 +21,14 @@ pub fn render(device: &DeviceReport, lines: &mut Vec<String>) {
         device.source_labels.join(",")
     };
     lines.push(format!(
-        "dev{} {} {} serial={} metadata_serial={} labels={labels}",
+        "dev{} {} {} serial={} metadata_serial={} labels={labels} \
+         decode_errors={}",
         device.device_index,
         or_question(&device.usb_path),
         or_question(&device.product),
         or_question(&device.serial),
         or_question(&device.metadata_serial),
+        device.decode_errors,
     ));
     let defaulted = if device.clock_defaulted {
         " (default)"
@@ -43,8 +45,8 @@ pub fn render(device: &DeviceReport, lines: &mut Vec<String>) {
         device.host_loss.usb_errors,
     ));
     lines.push(format!(
-        "  frames={:?} missing={} gaps={:?} decode_errors={}",
-        device.frame_counts, device.missing_frames, device.sequence_gaps, device.decode_errors
+        "  frames={:?} missing={} gaps={:?}",
+        device.frame_counts, device.missing_frames, device.sequence_gaps
     ));
     let delta = |name: &str| device.status_deltas.get(name).copied().unwrap_or(0);
     lines.push(format!(

@@ -54,6 +54,17 @@ fn text_report_has_decode_errors_token_per_device() {
     let text = stdout_of(&analyze(&[capture.to_str().unwrap()]).code(0));
 
     assert_eq!(text.matches("decode_errors=").count(), devices);
+    for (index, device) in value["devices"].as_array().unwrap().iter().enumerate() {
+        let expected = format!("decode_errors={}", device["decode_errors"]);
+        let identity = text
+            .lines()
+            .find(|line| line.starts_with(&format!("dev{index} ")))
+            .unwrap_or_else(|| panic!("no block starts at dev{index}"));
+        assert!(
+            identity.contains(&expected),
+            "dev{index} identity line lacks {expected}: {identity}"
+        );
+    }
 }
 
 #[test]
