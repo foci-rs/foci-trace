@@ -9,13 +9,30 @@ use crate::header::FrameHeader;
 
 /// Decoded Metadata frame payload.
 ///
-/// Metadata frames carry capture configuration and firmware identification. The fixed header
-/// includes clock frequency, capture rates, and skipped-frame counts. This is followed by three
-/// variable-length strings (firmware_id, product, serial) and a list of source descriptors, each
-/// with a kind, index, and label string.
+/// Metadata frames carry capture configuration and firmware identification. When the metadata
+/// schema version is supported (currently only schema 1), the payload is fully decoded. When
+/// the schema version is not supported, only the schema version itself is preserved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
-pub struct Metadata {
+#[cfg_attr(feature = "serde", serde(untagged))]
+pub enum Metadata {
+    /// Supported metadata schema (schema 1). Contains all configuration fields.
+    Supported(SupportedMetadata),
+    /// Unsupported metadata schema version. Only the schema version is preserved to match
+    /// the old Python decoder's behavior.
+    Unsupported {
+        unsupported_metadata_schema_version: u8,
+    },
+}
+
+/// Fully decoded metadata for supported schemas.
+///
+/// The fixed header includes clock frequency, capture rates, and skipped-frame counts. This is
+/// followed by three variable-length strings (firmware_id, product, serial) and a list of source
+/// descriptors, each with a kind, index, and label string.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub struct SupportedMetadata {
     #[cfg_attr(feature = "serde", serde(rename = "metadata_schema_version"))]
     pub payload_schema: u8,
     pub feature_revision: u8,
@@ -50,11 +67,14 @@ pub struct MetadataSource {
 impl Metadata {
     /// Decode a Metadata frame payload.
     ///
-    /// Returns an error if the payload is too short for the fixed header, if any string length
-    /// exceeds 31 bytes, if the string data is truncated, or if the source descriptors are
-    /// incomplete.
+    /// Returns an error if the payload is too short for the fixed header. If the metadata schema
+    /// version is not 1, returns an `Unsupported` variant without attempting to decode the rest
+    /// of the payload. For schema 1, decodes the full payload structure and returns an error if
+    /// any string length exceeds 31 bytes, if the string data is truncated, or if the source
+    /// descriptors are incomplete.
     pub(crate) fn decode(_header: &FrameHeader, payload: &[u8]) -> Result<Self, DecodeError> {
         const FIXED_HEADER_LEN: usize = 36;
+        const SUPPORTED_SCHEMA_VERSION: u8 = 1;
 
         if payload.len() < FIXED_HEADER_LEN {
             return Err(DecodeError::PayloadTooShort {
@@ -64,8 +84,15 @@ impl Metadata {
             });
         }
 
-        // Fixed header
+        // Check schema version first
         let payload_schema = payload[0];
+        if payload_schema != SUPPORTED_SCHEMA_VERSION {
+            return Ok(Self::Unsupported {
+                unsupported_metadata_schema_version: payload_schema,
+            });
+        }
+
+        // Decode schema 1 payload
         let feature_revision = payload[1];
         let source_count = payload[2];
         let skipped_sample_counter_count = payload[3];
@@ -136,7 +163,7 @@ impl Metadata {
             offset = end;
         }
 
-        Ok(Self {
+        Ok(Self::Supported(SupportedMetadata {
             payload_schema,
             feature_revision,
             source_count,
@@ -153,7 +180,7 @@ impl Metadata {
             product,
             serial,
             sources,
-        })
+        }))
     }
 }
 

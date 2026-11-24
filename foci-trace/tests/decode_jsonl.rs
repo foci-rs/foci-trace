@@ -883,3 +883,90 @@ fn test_decode_device_table_short_payload() {
     let frame_line = lines.iter().find(|l| l.contains(r#""t":"frame""#));
     assert!(frame_line.is_some(), "output: {}", output_str);
 }
+
+/// Create a capture with a metadata frame with unsupported schema version.
+fn fixture_unsupported_metadata_schema() -> Vec<u8> {
+    let mut buf = Vec::new();
+    let clock = CaptureClock::new().expect("create clock");
+    let mut writer = CaptureWriter::new(&mut buf, &clock).expect("write header");
+    let host_ns = clock.host_recv_ns().expect("get host_ns");
+    writer
+        .write_device_table(
+            0,
+            host_ns,
+            "/dev/bus/usb/001/002",
+            "TestDevice",
+            "ABC123",
+            &[0x01, 0x02],
+        )
+        .expect("write device");
+
+    // Build metadata frame with schema version 2
+    let payload = vec![
+        0x02, // payload_schema = 2 (unsupported)
+        0x00, // feature_revision
+        0x00, // source_count
+        0x00, // skipped_sample_counter_count
+        0x00, 0x00, 0x00, 0x00, // clock_freq
+        0x00, 0x00, 0x00, 0x00, // critical_hz
+        0x00, 0x00, 0x00, 0x00, // control_detail_hz
+        0x00, 0x00, 0x00, 0x00, // status_hz
+        0x00, 0x00, 0x00, 0x00, // pre_configuration_elapsed_ms
+        0x00, 0x00, 0x00, 0x00, // pre_configuration_skipped_critical
+        0x00, 0x00, 0x00, 0x00, // pre_configuration_skipped_control_detail
+        0x00, 0x00, 0x00, 0x00, // pre_configuration_skipped_status
+        0x00, // firmware_id length
+        0x00, // product length
+        0x00, // serial length
+    ];
+    let metadata_frame = build_frame_with_type(5, &payload); // frame_type 5 = metadata
+    writer
+        .write_firmware_frame(0, host_ns + 1000, &metadata_frame)
+        .expect("write metadata frame");
+
+    buf
+}
+
+#[test]
+fn test_unsupported_metadata_schema() {
+    let capture = fixture_unsupported_metadata_schema();
+    let mut output = Vec::new();
+    let result = foci_trace::decode::run_decode(
+        foci_trace::args::DecodeArgs {
+            input: None,
+            jsonl: true,
+        },
+        Cursor::new(capture),
+        &mut output,
+    );
+
+    assert!(result.is_ok());
+    let output_str = String::from_utf8(output).expect("valid UTF-8");
+    let lines: Vec<&str> = output_str.trim().lines().collect();
+
+    // Find the metadata frame line
+    let metadata_line = lines.iter().find(|l| l.contains(r#""kind":"metadata""#));
+    assert!(metadata_line.is_some(), "output: {}", output_str);
+    let metadata_json: serde_json::Value =
+        serde_json::from_str(metadata_line.unwrap()).expect("parse metadata JSON");
+
+    // Should have unsupported_metadata_schema_version field
+    assert_eq!(
+        metadata_json["unsupported_metadata_schema_version"],
+        serde_json::Value::Number(2.into()),
+        "metadata line: {}",
+        metadata_line.unwrap()
+    );
+
+    // Should NOT have other metadata fields like clock_freq, firmware_id, etc.
+    assert!(
+        metadata_json["clock_freq"].is_null(),
+        "should not have clock_freq field, got: {}",
+        metadata_line.unwrap()
+    );
+    assert!(
+        metadata_json["firmware_id"].is_null(),
+        "should not have firmware_id field, got: {}",
+        metadata_line.unwrap()
+    );
+}

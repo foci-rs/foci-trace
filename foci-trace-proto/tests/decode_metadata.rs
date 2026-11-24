@@ -74,8 +74,12 @@ macro_rules! test_metadata {
             let frame = decode_frame(&raw).expect("decode_frame");
             assert_header_matches(&frame, &expected);
 
-            let FrameBody::Metadata(metadata) = &frame.body else {
+            let FrameBody::Metadata(metadata_enum) = &frame.body else {
                 panic!("expected Metadata, got {:?}", frame.body);
+            };
+
+            let foci_trace_proto::Metadata::Supported(metadata) = metadata_enum else {
+                panic!("expected Supported metadata, got {:?}", metadata_enum);
             };
 
             let exp_payload = &expected["payload"];
@@ -176,3 +180,78 @@ macro_rules! test_metadata {
 test_metadata!(metadata_v22, 22);
 test_metadata!(metadata_v23, 23);
 test_metadata!(metadata_v25, 25);
+
+#[test]
+fn unsupported_metadata_schema() {
+    // Craft a minimal metadata frame with schema version 2
+    // Header: 32 bytes
+    let mut frame_bytes = vec![
+        0x46, 0x54, 0x52, 0x43, // magic (4 bytes)
+        0x16, // protocol version 22 (1 byte)
+        0x20, // header_len = 32 (1 byte)
+        0x05, // frame_type (metadata) (1 byte)
+        0x00, // flags (1 byte)
+        0x27, 0x00, // payload_len (39 bytes: 36 fixed + 3 string lengths) (2 bytes)
+        0x00, 0x00, // reserved (2 bytes)
+        0x01, // source_kind (1 byte)
+        0x00, // source_index (1 byte)
+        0x00, 0x00, 0x00, 0x00, // sequence (4 bytes)
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // timestamp_ticks (8 bytes)
+        0x00, 0x00, 0x00, 0x00, // boot_id (4 bytes)
+        // Total: 4+1+1+1+1+2+2+1+1+4+8+4 = 30 bytes, need 2 more
+        0x00, 0x00, // padding to 32
+    ];
+
+    // Payload: 36 bytes fixed header with schema version 2, plus 3 empty strings
+    frame_bytes.extend_from_slice(&[
+        0x02, // payload_schema = 2 (unsupported)
+        0x00, // feature_revision
+        0x00, // source_count
+        0x00, // skipped_sample_counter_count
+        0x00, 0x00, 0x00, 0x00, // clock_freq
+        0x00, 0x00, 0x00, 0x00, // critical_hz
+        0x00, 0x00, 0x00, 0x00, // control_detail_hz
+        0x00, 0x00, 0x00, 0x00, // status_hz
+        0x00, 0x00, 0x00, 0x00, // pre_configuration_elapsed_ms
+        0x00, 0x00, 0x00, 0x00, // pre_configuration_skipped_critical
+        0x00, 0x00, 0x00, 0x00, // pre_configuration_skipped_control_detail
+        0x00, 0x00, 0x00, 0x00, // pre_configuration_skipped_status
+        // Three empty strings (firmware_id, product, serial)
+        0x00, // firmware_id length
+        0x00, // product length
+        0x00, // serial length
+    ]);
+
+    let frame = decode_frame(&frame_bytes).expect("decode_frame");
+
+    // Should decode as Metadata, not as Opaque
+    let FrameBody::Metadata(metadata) = &frame.body else {
+        panic!("expected Metadata, got {:?}", frame.body);
+    };
+
+    // When serialized to JSON, should produce {"unsupported_metadata_schema_version": 2}
+    #[cfg(feature = "serde")]
+    {
+        let json = serde_json::to_value(metadata).expect("serialize");
+        eprintln!(
+            "Serialized metadata: {}",
+            serde_json::to_string_pretty(&json).unwrap()
+        );
+
+        // Currently this will fail because the code decodes all fields as schema 1
+        // After the fix, it should only have unsupported_metadata_schema_version
+        assert_eq!(
+            json["unsupported_metadata_schema_version"],
+            serde_json::Value::Number(2.into()),
+            "unsupported schema should serialize to unsupported_metadata_schema_version field"
+        );
+        // Should not have other fields
+        let obj = json.as_object().expect("object");
+        assert_eq!(
+            obj.len(),
+            1,
+            "unsupported metadata should only have unsupported_metadata_schema_version field, got: {}",
+            serde_json::to_string(&json).unwrap()
+        );
+    }
+}
