@@ -12,6 +12,8 @@ pub fn critical_at(ticks: u64) -> CriticalObs {
         host_ns: 0,
         step_position: 0,
         tmc_position_actual: 0,
+        position_error: 0,
+        sample_flags: 0,
         torque_target: 0,
         actual_torque: 0,
         ud_requested: 0,

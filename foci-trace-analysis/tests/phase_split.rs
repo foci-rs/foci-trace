@@ -25,6 +25,8 @@ fn sample(tick: u64, step: i32, actual: i32) -> CriticalObs {
         host_ns: 0,
         step_position: step,
         tmc_position_actual: actual,
+        position_error: 0,
+        sample_flags: 0,
         torque_target: 0,
         actual_torque: 0,
         ud_requested: 0,
@@ -85,6 +87,8 @@ fn with_markers(mut capture: Capture, markers: &[(u64, i32, i32)], end: u64) -> 
             timestamp_ticks: tick,
             source_key: SourceKey { kind: 0, index: 0 },
             dropped_event_log_count: 0,
+            trace_deadline_pressure_count: None,
+            max_spi_sample_cycles: None,
         })
         .to_vec();
     capture

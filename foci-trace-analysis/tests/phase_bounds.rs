@@ -23,6 +23,8 @@ fn status(tick: u64, kind: u8, dropped: u32) -> StatusObs {
         timestamp_ticks: tick,
         source_key: SourceKey { kind, index: 0 },
         dropped_event_log_count: dropped,
+        trace_deadline_pressure_count: None,
+        max_spi_sample_cycles: None,
     }
 }
 
@@ -36,6 +38,8 @@ fn sample(tick: u64, position: i32) -> CriticalObs {
         host_ns: 0,
         step_position: position,
         tmc_position_actual: 0,
+        position_error: 0,
+        sample_flags: 0,
         torque_target: 0,
         actual_torque: 0,
         ud_requested: 0,

@@ -31,6 +31,8 @@ pub struct Ingested {
     pub devices: BTreeMap<u16, DeviceTrace>,
     /// Bytes of an incomplete trailing record, or zero.
     pub truncated_tail_bytes: usize,
+    /// Protocol versions of firmware frames in order of first appearance across the capture.
+    pub protocol_versions_seen: Vec<u8>,
 }
 
 /// Fold capture events into per-device typed traces.
@@ -67,6 +69,7 @@ pub fn ingest(
                 frame,
             } => {
                 require_supported_protocol(device, &frame.header)?;
+                ingested.note_protocol(frame.header.protocol_version);
                 observe_frame(ingested.device(device), host_ns, &frame, config);
             }
             CaptureEvent::Opaque {
@@ -75,12 +78,13 @@ pub fn ingest(
                 reason,
                 ..
             } => {
-                let trace = ingested.device(device);
                 if reason == OPAQUE_UNKNOWN_FRAME_TYPE {
                     require_supported_protocol(device, &header)?;
+                    ingested.note_protocol(header.protocol_version);
+                    let trace = ingested.device(device);
                     trace.observe_header(&header, config.steady_after_s);
                 } else {
-                    trace.decode_errors += 1;
+                    ingested.device(device).decode_errors += 1;
                 }
             }
             CaptureEvent::DecodeError { device, .. } => ingested.device(device).decode_errors += 1,
@@ -120,6 +124,12 @@ pub fn ingest(
 }
 
 impl Ingested {
+    fn note_protocol(&mut self, version: u8) {
+        if !self.protocol_versions_seen.contains(&version) {
+            self.protocol_versions_seen.push(version);
+        }
+    }
+
     fn device(&mut self, index: u16) -> &mut DeviceTrace {
         self.devices
             .entry(index)

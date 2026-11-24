@@ -163,3 +163,43 @@ fn host_loss_totals_sum_per_device() {
     assert_eq!(device.host_loss.channel_drops, 3);
     assert_eq!(device.host_loss.resync_bytes, 8);
 }
+
+#[test]
+fn critical_and_status_observations_keep_the_tracking_lag_fields() {
+    let critical_builder = FrameBuilder::new(22, FRAME_TYPE_CRITICAL)
+        .sequence(1)
+        .boot_id(3)
+        .ticks(10)
+        .payload(critical(&CriticalFields {
+            position_error: -42,
+            sample_flags: 1,
+            ..CriticalFields::default()
+        }));
+    let status_builder = FrameBuilder::new(22, FRAME_TYPE_STATUS)
+        .source(0, 255)
+        .sequence(2)
+        .boot_id(3)
+        .ticks(20)
+        .payload(status(
+            22,
+            &StatusFields {
+                trace_deadline_pressure_count: 5,
+                max_spi_sample_cycles: 90_000,
+                ..StatusFields::default()
+            },
+        ));
+    let ingested = foci_trace_analysis::ingest::ingest(
+        vec![
+            frame_event(0, &critical_builder),
+            frame_event(0, &status_builder),
+        ],
+        &Config::default(),
+    )
+    .unwrap();
+    let boot = &ingested.devices[&0].boots[0];
+    assert_eq!(boot.critical[0].position_error, -42);
+    assert_eq!(boot.critical[0].sample_flags, 1);
+    assert_eq!(boot.status[0].trace_deadline_pressure_count, Some(5));
+    assert_eq!(boot.status[0].max_spi_sample_cycles, Some(90_000));
+    assert_eq!(ingested.protocol_versions_seen, [22]);
+}

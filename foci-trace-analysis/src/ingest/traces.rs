@@ -53,6 +53,10 @@ pub struct CriticalObs {
     pub step_position: i32,
     /// TMC4671 actual position.
     pub tmc_position_actual: i32,
+    /// Chip position error in position units.
+    pub position_error: i32,
+    /// Sample flag bits; bit 0 marks a failed SPI read.
+    pub sample_flags: u8,
     /// Torque target (high half of the interim torque register).
     pub torque_target: i16,
     /// Actual torque (low half of the interim torque register).
@@ -103,6 +107,8 @@ impl CriticalObs {
             host_ns,
             step_position: critical.step_position,
             tmc_position_actual: critical.tmc_position_actual,
+            position_error: critical.position_error,
+            sample_flags: critical.sample_flags,
             torque_target,
             actual_torque,
             ud_requested,
@@ -228,7 +234,7 @@ impl PhaseBoundaryObs {
     }
 }
 
-/// One status frame's event-log drop counter.
+/// One status frame's event-log drop counter and sampler-budget counters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StatusObs {
     /// Device tick of the frame.
@@ -237,6 +243,10 @@ pub struct StatusObs {
     pub source_key: SourceKey,
     /// Cumulative count of dropped event-log entries.
     pub dropped_event_log_count: u32,
+    /// Cumulative trace deadline pressure count; protocol 22 and later.
+    pub trace_deadline_pressure_count: Option<u32>,
+    /// Boot-lifetime maximum SPI sample cycles; protocol 22 and later.
+    pub max_spi_sample_cycles: Option<u32>,
 }
 
 impl StatusObs {
@@ -246,6 +256,8 @@ impl StatusObs {
             timestamp_ticks: header.timestamp_ticks,
             source_key: SourceKey::of(header),
             dropped_event_log_count: status.dropped_event_log_count,
+            trace_deadline_pressure_count: status.trace_deadline_pressure_count,
+            max_spi_sample_cycles: status.max_spi_sample_cycles,
         }
     }
 }
