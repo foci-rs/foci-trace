@@ -5,6 +5,7 @@ pub mod error;
 pub mod ingest;
 pub mod input;
 pub mod metrics;
+pub mod phase;
 pub mod report;
 pub mod segment;
 pub mod stats;
