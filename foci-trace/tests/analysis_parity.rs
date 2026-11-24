@@ -95,13 +95,50 @@ const PORTED_SECTIONS: &[&str] = &[
     "report.devices[].motion_segments[].accel_feedforward_offset_range",
     "report.devices[].motion_segments[].accel_feedforward_gain_range",
     "report.devices[].motion_segments[].accel_feedforward_flags",
+    "report.devices[].motion_segments[].phase_reports[]",
+    "report.devices[].motion_segments[].phase_reports[].name",
+    "report.devices[].motion_segments[].phase_reports[].critical_samples",
+    "report.devices[].motion_segments[].phase_reports[].fitted_error_rms_steps",
+    "report.devices[].motion_segments[].phase_reports[].fitted_error_peak_steps",
+    "report.devices[].motion_segments[].phase_reports[].fitted_error_median_steps",
+    "report.devices[].motion_segments[].phase_reports[].fitted_error_final_steps",
+    "report.devices[].motion_segments[].phase_reports[].actual_torque_range",
+    "report.devices[].motion_segments[].phase_reports[].torque_target_range",
+    "report.devices[].motion_segments[].phase_reports[].actual_to_target_abs_median",
+    "report.devices[].motion_segments[].phase_reports[].uq_to_limit_abs_median",
+    "report.devices[].motion_segments[].phase_reports[].uq_to_limit_abs_peak",
+    "report.devices[].motion_segments[].phase_reports[].voltage_rail_samples",
+    "report.devices[].motion_segments[].phase_reports[].accel_feedforward_offset_range",
+    "report.devices[].motion_segments[].phase_reports[].accel_feedforward_nonzero_samples",
+    "report.devices[].motion_segments[].phase_reports[].accel_feedforward_sign_agreement_samples",
+    "report.devices[].motion_segments[].phase_reports[].accel_feedforward_sign_comparable_samples",
+    "report.devices[].motion_segments[].phase_reports[].velocity_feedforward_offset_range",
+    "report.devices[].motion_segments[].phase_reports[].velocity_feedforward_nonzero_samples",
+    "report.devices[].motion_segments[].phase_reports[].velocity_feedforward_sign_agreement_samples",
+    "report.devices[].motion_segments[].phase_reports[].velocity_feedforward_sign_comparable_samples",
+    "report.devices[].motion_segments[].phase_reports[].velocity_ff_clamp_engaged_samples",
+    "report.devices[].motion_segments[].phase_reports[].target_velocity_range",
+    "report.devices[].motion_segments[].phase_reports[].velocity_actual_range",
+    "report.devices[].motion_segments[].phase_reports[].velocity_effective_target_range",
+    "report.devices[].motion_segments[].phase_reports[].velocity_error_rms",
+    "report.devices[].motion_segments[].phase_reports[].velocity_error_peak",
+    "report.devices[].motion_segments[].phase_reports[].velocity_actual_to_effective_target_abs_median",
+    "report.devices[].motion_segments[].phase_reports[].velocity_pidin_target_range",
+    "report.devices[].motion_segments[].phase_reports[].velocity_pidout_target_range",
+    "report.devices[].motion_segments[].phase_reports[].iq_to_actual_abs_median",
+    "report.devices[].motion_segments[].phase_reports[].uq_limited_range",
+    "report.devices[].motion_segments[].phase_reports[].post_discriminator",
+    "report.devices[].motion_segments[].phase_reports[].kinematic_fallback",
+    "report.devices[].motion_segments[].phase_reports[].phase_boundary_source",
+    "report.devices[].motion_segments[].boundary_decision",
+    "report.devices[].motion_segments[].event_log_lossless",
 ];
 
 /// Hand-written expectation pointers the Rust report already answers.
 const PORTED_EXPECTATION_PREFIXES: &[&str] = &["/devices/"];
 
 /// Stages whose outcomes are enforced in `covers`.
-const PORTED_OUTCOME_STAGES: &[Stage] = &[Stage::Ingest];
+const PORTED_OUTCOME_STAGES: &[Stage] = &[Stage::Ingest, Stage::Phases];
 
 /// True once the selector errors are produced by `analyze` (the contour stage).
 const SELECTOR_ERRORS_PORTED: bool = false;

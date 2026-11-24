@@ -3,7 +3,8 @@
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-use foci_trace_analysis::{CaptureEvent, Report};
+use foci_trace_analysis::phase::bounds::{BoundaryDecision, RejectionReason};
+use foci_trace_analysis::{CaptureEvent, Report, SegmentReport};
 
 /// Protocol versions whose frames the corpus must show (inclusive range).
 const FRAME_VERSIONS: std::ops::RangeInclusive<u8> = 20..=25;
@@ -136,6 +137,42 @@ impl<'a> RustFacts<'a> {
         }
     }
 
+    fn segments(&self) -> impl Iterator<Item = &SegmentReport> {
+        self.report
+            .devices
+            .iter()
+            .flat_map(|device| device.motion_segments.iter())
+    }
+
+    fn any_decision(&self, wanted: Decision) -> bool {
+        self.segments()
+            .filter_map(|segment| segment.boundary_decision)
+            .any(|decision| match (wanted, decision) {
+                (Decision::Accepted, BoundaryDecision::Accepted(_)) => true,
+                (Decision::Rejected(want), BoundaryDecision::Rejected(got)) => want == got,
+                _ => false,
+            })
+    }
+
+    fn any_lossless_verdict(&self, verdict: bool) -> bool {
+        self.segments()
+            .filter_map(|segment| segment.boundary_decision?.event_log_lossless())
+            .any(|lossless| lossless == verdict)
+    }
+
+    /// Whether some segment with phase reports has (or lacks) velocity tracking in all of them.
+    fn any_velocity_tracking(&self, present: bool) -> bool {
+        self.segments()
+            .filter(|segment| !segment.phase_reports.is_empty())
+            .any(|segment| {
+                let tracked = segment
+                    .phase_reports
+                    .iter()
+                    .any(|phase| phase.velocity_actual_range.is_some());
+                tracked == present
+            })
+    }
+
     fn frames_of_type(&self, frame_type: u8) -> u64 {
         self.report
             .devices
@@ -143,6 +180,30 @@ impl<'a> RustFacts<'a> {
             .map(|device| device.frame_counts.get(&frame_type).copied().unwrap_or(0))
             .sum()
     }
+}
+
+/// The marker decision an outcome name stands for.
+#[derive(Clone, Copy)]
+enum Decision {
+    Accepted,
+    Rejected(RejectionReason),
+}
+
+fn marker_decision(outcome: &str) -> Option<Decision> {
+    Some(match outcome {
+        "marker_accepted" => Decision::Accepted,
+        "marker_rejected_invalid_transition" => Decision::Rejected(RejectionReason::InvalidClass),
+        "marker_rejected_same_class" => Decision::Rejected(RejectionReason::SameClass),
+        "marker_rejected_chain_gap" => Decision::Rejected(RejectionReason::ChainGap),
+        "marker_rejected_drop_flag" => Decision::Rejected(RejectionReason::DropFlag),
+        "marker_rejected_no_status_before" => Decision::Rejected(RejectionReason::NoStatusBefore),
+        "marker_rejected_no_status_after" => Decision::Rejected(RejectionReason::NoStatusAfter),
+        "marker_rejected_dropped_count_changed" => {
+            Decision::Rejected(RejectionReason::DroppedCountChanged)
+        }
+        "marker_rejected_class_regression" => Decision::Rejected(RejectionReason::ClassRegression),
+        _ => return None,
+    })
 }
 
 /// Whether the Rust report shows `outcome`; `None` while no predicate exists for its stage.
@@ -167,6 +228,13 @@ pub fn rust_shows(outcome: &str, facts: &RustFacts) -> Option<bool> {
         ),
         "truncated_tail" => Some(facts.report.truncated_tail_bytes > 0),
         "multi_boot" => Some(facts.multi_boot),
+        "event_log_lossless" => Some(facts.any_lossless_verdict(true)),
+        "event_log_lossy" => Some(facts.any_lossless_verdict(false)),
+        "velocity_tracking_present" => Some(facts.any_velocity_tracking(true)),
+        "velocity_tracking_absent" => Some(facts.any_velocity_tracking(false)),
+        _ if outcome.starts_with("marker_") => {
+            marker_decision(outcome).map(|d| facts.any_decision(d))
+        }
         _ => None,
     }
 }

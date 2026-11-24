@@ -3,7 +3,8 @@
 //! Only the sections that are ported so far appear; each stage task extends this together with
 //! the harness's `PORTED_SECTIONS`.
 
-use foci_trace_analysis::{CurrentAuthority, DeviceReport, Report, SegmentReport};
+use foci_trace_analysis::phase::bounds::{BoundaryDecision, RejectionReason};
+use foci_trace_analysis::{CurrentAuthority, DeviceReport, PhaseReport, Report, SegmentReport};
 use serde_json::{Map, Value, json};
 
 /// Spelling of a float the way the dump writes non-finite values, a number otherwise.
@@ -46,6 +47,70 @@ fn authority_shape(authority: &CurrentAuthority) -> Value {
     })
 }
 
+/// The dump's name of a marker-bounds decision.
+pub fn decision_name(decision: BoundaryDecision) -> &'static str {
+    match decision {
+        BoundaryDecision::NoMarkers => "no_markers",
+        BoundaryDecision::Accepted(_) => "accepted",
+        BoundaryDecision::Rejected(reason) => match reason {
+            RejectionReason::InvalidClass => "invalid_class",
+            RejectionReason::SameClass => "same_class",
+            RejectionReason::DropFlag => "drop_flag",
+            RejectionReason::ChainGap => "chain_gap",
+            RejectionReason::NoStatusBefore => "no_status_before",
+            RejectionReason::NoStatusAfter => "no_status_after",
+            RejectionReason::DroppedCountChanged => "dropped_count_changed",
+            RejectionReason::ClassRegression => "class_regression",
+        },
+    }
+}
+
+fn phase_shape(phase: &PhaseReport) -> Value {
+    json!({
+        "name": phase.name.as_str(),
+        "critical_samples": phase.critical_samples,
+        "fitted_error_rms_steps": float(phase.fitted_error_rms_steps),
+        "fitted_error_peak_steps": float(phase.fitted_error_peak_steps),
+        "fitted_error_median_steps": float(phase.fitted_error_median_steps),
+        "fitted_error_final_steps": float(phase.fitted_error_final_steps),
+        "actual_torque_range": optional_range(Some(phase.actual_torque_range)),
+        "torque_target_range": optional_range(Some(phase.torque_target_range)),
+        "actual_to_target_abs_median": optional_float(phase.actual_to_target_abs_median),
+        "uq_to_limit_abs_median": optional_float(phase.uq_to_limit_abs_median),
+        "uq_to_limit_abs_peak": optional_float(phase.uq_to_limit_abs_peak),
+        "voltage_rail_samples": phase.voltage_rail_samples,
+        "accel_feedforward_offset_range":
+            optional_range(Some(phase.accel_feedforward_offset_range)),
+        "accel_feedforward_nonzero_samples": phase.accel_feedforward_nonzero_samples,
+        "accel_feedforward_sign_agreement_samples":
+            phase.accel_feedforward_sign_agreement_samples,
+        "accel_feedforward_sign_comparable_samples":
+            phase.accel_feedforward_sign_comparable_samples,
+        "velocity_feedforward_offset_range":
+            optional_range(Some(phase.velocity_feedforward_offset_range)),
+        "velocity_feedforward_nonzero_samples": phase.velocity_feedforward_nonzero_samples,
+        "velocity_feedforward_sign_agreement_samples":
+            phase.velocity_feedforward_sign_agreement_samples,
+        "velocity_feedforward_sign_comparable_samples":
+            phase.velocity_feedforward_sign_comparable_samples,
+        "velocity_ff_clamp_engaged_samples": phase.velocity_ff_clamp_engaged_samples,
+        "target_velocity_range": optional_range(Some(phase.target_velocity_range)),
+        "velocity_actual_range": optional_range(phase.velocity_actual_range),
+        "velocity_effective_target_range": optional_range(phase.velocity_effective_target_range),
+        "velocity_error_rms": optional_float(phase.velocity_error_rms),
+        "velocity_error_peak": optional_float(phase.velocity_error_peak),
+        "velocity_actual_to_effective_target_abs_median":
+            optional_float(phase.velocity_actual_to_effective_target_abs_median),
+        "velocity_pidin_target_range": optional_range(phase.velocity_pidin_target_range),
+        "velocity_pidout_target_range": optional_range(phase.velocity_pidout_target_range),
+        "iq_to_actual_abs_median": optional_float(phase.iq_to_actual_abs_median),
+        "uq_limited_range": optional_range(Some(phase.uq_limited_range)),
+        "post_discriminator": phase.post_discriminator.map(|kind| kind.as_str()),
+        "kinematic_fallback": phase.kinematic_fallback,
+        "phase_boundary_source": phase.phase_boundary_source.as_str(),
+    })
+}
+
 fn segment_shape(segment: &SegmentReport) -> Value {
     json!({
         "segment_index": segment.segment_index,
@@ -79,6 +144,10 @@ fn segment_shape(segment: &SegmentReport) -> Value {
             optional_range(Some(segment.accel_feedforward_offset_range)),
         "accel_feedforward_gain_range": optional_range(Some(segment.accel_feedforward_gain_range)),
         "accel_feedforward_flags": segment.accel_feedforward_flags,
+        "phase_reports": segment.phase_reports.iter().map(phase_shape).collect::<Vec<_>>(),
+        "boundary_decision": segment.boundary_decision.map(decision_name),
+        "event_log_lossless":
+            segment.boundary_decision.and_then(BoundaryDecision::event_log_lossless),
     })
 }
 
