@@ -1,0 +1,12 @@
+[package]
+name = "foci-trace-analysis"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Pure analysis of decoded FOCI trace events"
+
+[dependencies]
+foci-trace-proto = { path = "../foci-trace-proto" }
+thiserror = "2"

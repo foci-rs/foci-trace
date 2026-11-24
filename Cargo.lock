@@ -227,6 +227,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "foci-trace-analysis"
+version = "0.1.0"
+dependencies = [
+ "foci-trace-proto",
+ "thiserror",
+]
+
+[[package]]
 name = "foci-trace-capture"
 version = "0.1.0"
 dependencies = [
