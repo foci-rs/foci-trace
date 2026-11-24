@@ -13,3 +13,7 @@ thiserror = "2"
 
 [features]
 test-support = []
+
+[[test]]
+name = "synthetic_builders"
+required-features = ["test-support"]
