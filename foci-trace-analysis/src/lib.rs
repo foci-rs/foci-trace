@@ -13,7 +13,9 @@ pub mod test_support;
 pub use config::{Config, CorexySelectors};
 pub use error::AnalysisError;
 pub use input::CaptureEvent;
-pub use report::{CommissioningReport, ContourSegment, DeviceReport, Report, TrackingLagReport};
+pub use report::{
+    CommissioningReport, ContourSegment, DeviceReport, HostLossReport, Report, TrackingLagReport,
+};
 
 /// Oldest firmware protocol version the analysis accepts.
 pub const MIN_PROTOCOL_VERSION: u8 = 20;
@@ -27,6 +29,15 @@ pub fn analyze(
     events: impl IntoIterator<Item = CaptureEvent>,
     config: &Config,
 ) -> Result<Report, AnalysisError> {
-    let _ = (events, config);
-    Ok(Report::default())
+    let ingested = ingest::ingest(events, config)?;
+    let devices = ingested
+        .devices
+        .values()
+        .map(ingest::device::DeviceTrace::report)
+        .collect();
+    Ok(Report {
+        devices,
+        truncated_tail_bytes: ingested.truncated_tail_bytes,
+        ..Report::default()
+    })
 }

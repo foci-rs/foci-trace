@@ -17,3 +17,7 @@ test-support = []
 [[test]]
 name = "synthetic_builders"
 required-features = ["test-support"]
+
+[[test]]
+name = "ingest"
+required-features = ["test-support"]

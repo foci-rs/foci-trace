@@ -1,0 +1,165 @@
+//! Ingest behaviour observed through `analyze`.
+
+use foci_trace_analysis::test_support::{
+    CriticalFields, FLAG_DROP_GAP_BEFORE_THIS_FRAME, FRAME_TYPE_CRITICAL, FRAME_TYPE_EVENT,
+    FRAME_TYPE_METADATA, FrameBuilder, MetadataFields, StatusFields, critical, event, metadata,
+    status,
+};
+use foci_trace_analysis::{AnalysisError, CaptureEvent, Config, DeviceReport, analyze};
+use foci_trace_proto::{OpaqueReason, decode_frame};
+
+const PROTOCOL: u8 = 20;
+const FRAME_TYPE_STATUS: u8 = 3;
+
+fn frame_event(device: u16, builder: &FrameBuilder) -> CaptureEvent {
+    CaptureEvent::Frame {
+        device,
+        host_ns: 0,
+        frame: decode_frame(&builder.build()).expect("builder output decodes"),
+    }
+}
+
+fn critical_frame(sequence: u32, boot_id: u32, ticks: u64) -> CaptureEvent {
+    let builder = FrameBuilder::new(PROTOCOL, FRAME_TYPE_CRITICAL)
+        .sequence(sequence)
+        .boot_id(boot_id)
+        .ticks(ticks)
+        .payload(critical(&CriticalFields::default()));
+    frame_event(0, &builder)
+}
+
+fn only_device(events: Vec<CaptureEvent>) -> DeviceReport {
+    let report = analyze(events, &Config::default()).expect("analysis succeeds");
+    assert_eq!(report.devices.len(), 1);
+    report.devices.into_iter().next().unwrap()
+}
+
+#[test]
+fn frame_counts_and_gaps_reach_the_report() {
+    let device = only_device(vec![
+        critical_frame(1, 7, 0),
+        critical_frame(2, 7, 10),
+        critical_frame(5, 7, 20),
+    ]);
+    assert_eq!(device.frame_counts[&FRAME_TYPE_CRITICAL], 3);
+    assert_eq!(device.missing_frames, 2);
+    assert_eq!(device.sequence_gaps[&2], 1);
+    assert_eq!(device.critical_source_keys, [(1, 0)]);
+}
+
+#[test]
+fn firmware_drop_flag_recorded_with_frame_type() {
+    let builder = FrameBuilder::new(PROTOCOL, FRAME_TYPE_EVENT)
+        .sequence(1)
+        .ticks(50)
+        .flags(FLAG_DROP_GAP_BEFORE_THIS_FRAME)
+        .payload(event(&Default::default()));
+    let ingested =
+        foci_trace_analysis::ingest::ingest(vec![frame_event(0, &builder)], &Config::default())
+            .unwrap();
+    let trace = &ingested.devices[&0];
+    let boundary = trace.boundaries[0];
+    assert_eq!(boundary.frame_type, FRAME_TYPE_EVENT);
+    assert_eq!(boundary.tick, 50);
+    assert_eq!(
+        boundary.kind,
+        foci_trace_analysis::ingest::continuity::BoundaryKind::DropFlag
+    );
+    assert_eq!(trace.boots[0].event_drop_ticks, [50]);
+}
+
+#[test]
+fn protocol_19_device_is_refused_by_name() {
+    let builder =
+        FrameBuilder::new(19, FRAME_TYPE_STATUS).payload(status(19, &StatusFields::default()));
+    let frame = decode_frame(&builder.build()).unwrap();
+    let event = CaptureEvent::Frame {
+        device: 3,
+        host_ns: 0,
+        frame,
+    };
+    let error = analyze(vec![event], &Config::default()).unwrap_err();
+    assert_eq!(
+        error,
+        AnalysisError::UnsupportedProtocol {
+            device: 3,
+            version: 19
+        }
+    );
+}
+
+#[test]
+fn opaque_and_decode_error_both_count_as_decode_errors() {
+    let header = decode_frame(&critical_header_bytes()).unwrap().header;
+    let events = vec![
+        CaptureEvent::Opaque {
+            device: 0,
+            host_ns: 0,
+            header,
+            reason: format!("{:?}", OpaqueReason::UnsupportedVersion),
+        },
+        CaptureEvent::DecodeError {
+            device: 0,
+            host_ns: 0,
+            reason: "bad".into(),
+        },
+    ];
+    assert_eq!(only_device(events).decode_errors, 2);
+}
+
+fn critical_header_bytes() -> Vec<u8> {
+    FrameBuilder::new(PROTOCOL, FRAME_TYPE_CRITICAL)
+        .payload(critical(&CriticalFields::default()))
+        .build()
+}
+
+#[test]
+fn missing_metadata_uses_default_clock_and_marks_it() {
+    let device = only_device(vec![critical_frame(1, 1, 0)]);
+    assert_eq!(device.clock_hz, 84_000_000);
+    assert!(device.clock_defaulted);
+}
+
+#[test]
+fn metadata_sets_the_clock_and_labels() {
+    let fields = MetadataFields {
+        clock_freq: 168_000_000,
+        serial: "SN-1".into(),
+        ..MetadataFields::default()
+    };
+    let builder = FrameBuilder::new(PROTOCOL, FRAME_TYPE_METADATA).payload(metadata(&fields));
+    let device = only_device(vec![frame_event(0, &builder)]);
+    assert_eq!(device.clock_hz, 168_000_000);
+    assert!(!device.clock_defaulted);
+    assert_eq!(device.metadata_serial, "SN-1");
+}
+
+#[test]
+fn timestamps_going_backwards_stay_in_their_boot() {
+    let events = vec![
+        critical_frame(1, 1, 1000),
+        critical_frame(2, 1, 500),
+        critical_frame(3, 2, 10),
+    ];
+    let ingested = foci_trace_analysis::ingest::ingest(events, &Config::default()).unwrap();
+    let boots = &ingested.devices[&0].boots;
+    assert_eq!(boots.len(), 2);
+    assert_eq!(boots[0].critical.len(), 2);
+    assert_eq!(boots[1].critical.len(), 1);
+    assert_eq!(boots[1].critical[0].timestamp_ticks, 10);
+}
+
+#[test]
+fn host_loss_totals_sum_per_device() {
+    let loss = |channel_drops| CaptureEvent::HostLoss {
+        device: 0,
+        interval_start_ns: 0,
+        host_ns: 1,
+        channel_drops,
+        resync_bytes: 4,
+        usb_errors: 5,
+    };
+    let device = only_device(vec![loss(1), loss(2)]);
+    assert_eq!(device.host_loss.channel_drops, 3);
+    assert_eq!(device.host_loss.resync_bytes, 8);
+}
