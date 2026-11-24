@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::phase::bounds::BoundaryDecision;
 use crate::phase::{BoundarySource, PhaseName, PostDiscriminator};
+pub use crate::tracking_lag::TrackingLagReport;
 
 /// Host-side loss totals for one device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -245,10 +246,6 @@ pub struct CommissioningReport {}
 /// One paired CoreXY contour segment; fields arrive with the contour stage.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ContourSegment {}
-
-/// Tracking-lag results; fields arrive with the tracking-lag stage.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct TrackingLagReport {}
 
 /// Complete analysis of one capture.
 #[derive(Debug, Clone, PartialEq, Default)]

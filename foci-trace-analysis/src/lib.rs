@@ -9,6 +9,7 @@ pub mod phase;
 pub mod report;
 pub mod segment;
 pub mod stats;
+pub mod tracking_lag;
 
 #[cfg(feature = "test-support")]
 pub mod test_support;
@@ -42,8 +43,13 @@ pub fn analyze(
             ..device.report()
         })
         .collect();
+    let has_frames = ingested
+        .devices
+        .values()
+        .any(|device| !device.frame_counts.is_empty());
     Ok(Report {
         devices,
+        tracking_lag: has_frames.then(|| tracking_lag::tracking_lag(&ingested, config)),
         truncated_tail_bytes: ingested.truncated_tail_bytes,
         ..Report::default()
     })
