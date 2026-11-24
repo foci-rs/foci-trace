@@ -37,7 +37,7 @@ pub fn analyze(
         .devices
         .values()
         .map(|device| DeviceReport {
-            motion_segments: segment::device_segments(device, config),
+            motion_segments: metrics::segment_reports(device, config),
             ..device.report()
         })
         .collect();
