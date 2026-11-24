@@ -1,14 +1,12 @@
 # Analysis parity corpus
 
-Reference data for porting the Python analyzer (`python/foci_trace/{analyze,tracking_lag,contour,
-commissioning}.py`) to `foci-trace-analysis`. Everything here is generated from the Python baseline
-and exists until that Python is deleted; the generator scripts are deleted with it.
+Reference data for the `foci-trace-analysis` port of the Python analyzer. The goldens were generated
+from the Python baseline at commit `fbc8ee5` and stay as the parity oracle. The Python analyzer
+(`python/foci_trace/`) and the scripts that produced the goldens (`dump_reference.py`,
+`gen_rules.py`, `cut_capture.py`) are deleted from the tree; they live in git history at `fbc8ee5`.
 
 | File | Purpose |
 |---|---|
-| `dump_reference.py` | Runs `analyze_capture` over one capture and writes the golden JSON. |
-| `cut_capture.py` | Cuts a slice out of a large capture (see below). |
-| `gen_rules.py` | Generates `rules.toml` from `inventory.md`. |
 | `inventory.md`, `rules.toml` | Parity inventory of report fields and the comparison rules. |
 | `fixtures.toml`, `selection.md` | Fixture manifest and the record of why each capture was chosen. |
 | `real/*.cap`, `real/*.json` | Capture slices and their goldens. |
@@ -16,18 +14,23 @@ and exists until that Python is deleted; the generator scripts are deleted with 
 
 ## Regenerating the goldens
 
-The goldens were generated with the Python analyzer and decoder as of commit `fbc8ee5`. Regenerate
-from a checkout of that commit (or any commit with the same `python/` and decoder):
+The scripts are no longer in the tree. Restore them from `fbc8ee5` into a scratch checkout (or
+temporarily into this one) and run them there:
 
 ```sh
-git checkout fbc8ee5
+git checkout fbc8ee5 -- python tests/corpus/analysis/dump_reference.py \
+    tests/corpus/analysis/gen_rules.py tests/corpus/analysis/cut_capture.py
 cargo build --release -p foci-trace           # decoder: target/release/foci-trace
 export FOCI_TRACE_BIN=$PWD/target/release/foci-trace
-export FOCI_TRACE_BIN_COMMIT=$(git rev-parse HEAD)   # or pass --decoder-commit
+export FOCI_TRACE_BIN_COMMIT=$(git rev-parse fbc8ee5)   # or pass --decoder-commit
 cd tests/corpus/analysis
 python dump_reference.py real/v22-row6-clean.cap real/v22-row6-alt-config.json \
     --fixture v22-row6-alt-config
 ```
+
+The decoder at `fbc8ee5` is the one that produced the goldens; building the current `foci-trace`
+may decode differently, so prefer a full checkout of `fbc8ee5` when exact reproduction matters.
+Remove the restored files afterwards (`git rm -rf --cached` and delete, or `git checkout HEAD --`).
 
 `--fixture NAME` takes the capture-specific thresholds and expectation from `fixtures.toml`; the
 output is `real/NAME.json` by convention, and the capture is the fixture's `capture` entry. The
@@ -35,10 +38,8 @@ example above is the exact invocation for the `v22-row6-alt-config` golden; repe
 fixture's own capture and name.
 
 `provenance.decoder_commit` is the commit the decoder binary was built from, taken from
-`--decoder-commit` or `FOCI_TRACE_BIN_COMMIT`. When neither is given the script records
-`assumed:<repo HEAD>`, which is only correct if the binary was built from that HEAD.
-`provenance.decoder_sha256` identifies the binary itself. `provenance.python_commit` is the last
-commit that touched `python/`.
+`--decoder-commit` or `FOCI_TRACE_BIN_COMMIT`. `provenance.decoder_sha256` identifies the binary
+itself. `provenance.python_commit` is the last commit that touched `python/`.
 
 ## Rules for empty containers
 
@@ -48,14 +49,10 @@ path appears, and the comparison is simply that the Rust output is also empty th
 
 ## cut_capture.py
 
+The large real captures were sliced with `cut_capture.py` (from `fbc8ee5`):
 `cut_capture.py CAPTURE OUT.cap --window A:B [--window C:D] [--keep-tail]` keeps the file header,
-the device tables and the contiguous firmware records whose host receive time is within each window,
-in seconds after the first firmware record. Sequence numbers stay contiguous inside a window; two
-windows leave one sequence gap at the junction (used only for the truncated-tail slice, whose 956 MB
-source has its commissioning at the start and its truncated tail at the end). A slice must contain a
-metadata frame and is accepted only when every required outcome of the full capture is still
-non-empty in the slice's golden (`selection.md` records the check). Captures that are small enough
-are committed whole.
+the device tables and the contiguous firmware records whose host receive time is within each window.
+`selection.md` records the acceptance check for each slice.
 
 ## Synthetic captures
 

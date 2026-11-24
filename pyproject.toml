@@ -6,9 +6,6 @@ license-files = ["LICENSE-APACHE", "LICENSE-MIT"]
 requires-python = ">=3.11"
 dependencies = []
 
-[project.scripts]
-foci-trace-analyze = "foci_trace.analyze:main"
-
 [build-system]
 requires = ["setuptools>=61", "wheel"]
 build-backend = "setuptools.build_meta"
