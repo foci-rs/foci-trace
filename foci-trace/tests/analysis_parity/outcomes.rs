@@ -4,7 +4,8 @@ use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use foci_trace_analysis::phase::bounds::{BoundaryDecision, RejectionReason};
-use foci_trace_analysis::{CaptureEvent, Report, SegmentReport};
+use foci_trace_analysis::tracking_lag::{SkipReason, UnbracketedReason};
+use foci_trace_analysis::{CaptureEvent, Report, SegmentReport, TrackingLagReport};
 
 /// Protocol versions whose frames the corpus must show (inclusive range).
 const FRAME_VERSIONS: std::ops::RangeInclusive<u8> = 20..=25;
@@ -173,6 +174,20 @@ impl<'a> RustFacts<'a> {
             })
     }
 
+    fn tracking_lag(&self) -> Option<&TrackingLagReport> {
+        self.report.tracking_lag.as_ref()
+    }
+
+    fn any_skip(&self, reason: SkipReason) -> bool {
+        self.tracking_lag()
+            .is_some_and(|lag| lag.skipped.iter().any(|skipped| skipped.reason == reason))
+    }
+
+    fn any_budget(&self, wanted: Option<UnbracketedReason>) -> bool {
+        self.tracking_lag()
+            .is_some_and(|lag| lag.budgets.iter().any(|budget| budget.reason == wanted))
+    }
+
     fn frames_of_type(&self, frame_type: u8) -> u64 {
         self.report
             .devices
@@ -232,6 +247,25 @@ pub fn rust_shows(outcome: &str, facts: &RustFacts) -> Option<bool> {
         "event_log_lossy" => Some(facts.any_lossless_verdict(false)),
         "velocity_tracking_present" => Some(facts.any_velocity_tracking(true)),
         "velocity_tracking_absent" => Some(facts.any_velocity_tracking(false)),
+        "tracking_lag_segment" => Some(
+            facts
+                .tracking_lag()
+                .is_some_and(|lag| !lag.segments.is_empty()),
+        ),
+        "tracking_lag_skip_few_valid_frames" => Some(facts.any_skip(SkipReason::FewValidFrames)),
+        "tracking_lag_skip_short_window" => Some(facts.any_skip(SkipReason::ShortWindow)),
+        "tracking_lag_skip_boundary" => Some(facts.any_skip(SkipReason::Boundary)),
+        "tracking_lag_skip_gap" => Some(facts.any_skip(SkipReason::Gap)),
+        "sampler_budget_bracketed" => Some(facts.any_budget(None)),
+        "sampler_budget_unbracketed_reboot" => {
+            Some(facts.any_budget(Some(UnbracketedReason::RebootDuringCapture)))
+        }
+        "sampler_budget_unbracketed_no_status_before" => {
+            Some(facts.any_budget(Some(UnbracketedReason::NoStatusBeforeMotion)))
+        }
+        "sampler_budget_unbracketed_no_status_after" => {
+            Some(facts.any_budget(Some(UnbracketedReason::NoStatusAfterMotion)))
+        }
         _ if outcome.starts_with("marker_") => {
             marker_decision(outcome).map(|d| facts.any_decision(d))
         }

@@ -132,13 +132,51 @@ const PORTED_SECTIONS: &[&str] = &[
     "report.devices[].motion_segments[].phase_reports[].phase_boundary_source",
     "report.devices[].motion_segments[].boundary_decision",
     "report.devices[].motion_segments[].event_log_lossless",
+    "report.tracking_lag",
+    "report.tracking_lag.refused",
+    "report.tracking_lag.segments[]",
+    "report.tracking_lag.segments[].channel",
+    "report.tracking_lag.segments[].channel.device_index",
+    "report.tracking_lag.segments[].channel.source_index",
+    "report.tracking_lag.segments[].channel.boot_id",
+    "report.tracking_lag.segments[].start_ms",
+    "report.tracking_lag.segments[].end_ms",
+    "report.tracking_lag.segments[].valid_frames",
+    "report.tracking_lag.segments[].excluded_frames",
+    "report.tracking_lag.segments[].speed_rpm",
+    "report.tracking_lag.segments[].offset_ratio",
+    "report.tracking_lag.segments[].clamped",
+    "report.tracking_lag.segments[].error_median_units",
+    "report.tracking_lag.segments[].error_iqr_units",
+    "report.tracking_lag.segments[].lag_ms",
+    "report.tracking_lag.segments[].interval_median_ms",
+    "report.tracking_lag.segments[].interval_max_ms",
+    "report.tracking_lag.segments[].sparse",
+    "report.tracking_lag.segments[].mm",
+    "report.tracking_lag.skipped[]",
+    "report.tracking_lag.skipped[].channel",
+    "report.tracking_lag.skipped[].channel.device_index",
+    "report.tracking_lag.skipped[].channel.source_index",
+    "report.tracking_lag.skipped[].channel.boot_id",
+    "report.tracking_lag.skipped[].start_ms",
+    "report.tracking_lag.skipped[].end_ms",
+    "report.tracking_lag.skipped[].reason",
+    "report.tracking_lag.budgets[]",
+    "report.tracking_lag.budgets[].device_index",
+    "report.tracking_lag.budgets[].bracketed",
+    "report.tracking_lag.budgets[].reason",
+    "report.tracking_lag.budgets[].max_spi_sample_cycles",
+    "report.tracking_lag.budgets[].pressure_delta",
+    "report.tracking_lag.budgets[].threshold_cycles",
+    "report.tracking_lag.budgets[].max_before_motion",
+    "report.tracking_lag.budgets[].within_budget",
 ];
 
 /// Hand-written expectation pointers the Rust report already answers.
 const PORTED_EXPECTATION_PREFIXES: &[&str] = &["/devices/"];
 
 /// Stages whose outcomes are enforced in `covers`.
-const PORTED_OUTCOME_STAGES: &[Stage] = &[Stage::Ingest, Stage::Phases];
+const PORTED_OUTCOME_STAGES: &[Stage] = &[Stage::Ingest, Stage::Phases, Stage::TrackingLag];
 
 /// True once the selector errors are produced by `analyze` (the contour stage).
 const SELECTOR_ERRORS_PORTED: bool = false;

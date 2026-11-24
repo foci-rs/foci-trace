@@ -4,7 +4,10 @@
 //! the harness's `PORTED_SECTIONS`.
 
 use foci_trace_analysis::phase::bounds::{BoundaryDecision, RejectionReason};
-use foci_trace_analysis::{CurrentAuthority, DeviceReport, PhaseReport, Report, SegmentReport};
+use foci_trace_analysis::tracking_lag::{ChannelKey, CruiseSegment, SamplerBudget, SkippedRun};
+use foci_trace_analysis::{
+    CurrentAuthority, DeviceReport, PhaseReport, Report, SegmentReport, TrackingLagReport,
+};
 use serde_json::{Map, Value, json};
 
 /// Spelling of a float the way the dump writes non-finite values, a number otherwise.
@@ -200,12 +203,75 @@ fn device_shape(device: &DeviceReport) -> Value {
     })
 }
 
+fn channel_shape(channel: &ChannelKey) -> Value {
+    json!({
+        "device_index": channel.device_index,
+        "source_index": channel.source_index,
+        "boot_id": channel.boot_id,
+    })
+}
+
+fn cruise_shape(segment: &CruiseSegment) -> Value {
+    let mut shape = json!({
+        "channel": channel_shape(&segment.channel),
+        "start_ms": float(segment.start_ms),
+        "end_ms": float(segment.end_ms),
+        "valid_frames": segment.valid_frames,
+        "excluded_frames": segment.excluded_frames,
+        "speed_rpm": float(segment.speed_rpm),
+        "offset_ratio": optional_float(segment.offset_ratio),
+        "clamped": segment.clamped,
+        "error_median_units": float(segment.error_median_units),
+        "error_iqr_units": float(segment.error_iqr_units),
+        "lag_ms": float(segment.lag_ms),
+        "interval_median_ms": float(segment.interval_median_ms),
+        "interval_max_ms": float(segment.interval_max_ms),
+        "sparse": segment.sparse,
+    });
+    if let Some(mm) = segment.mm {
+        shape["mm"] = float(mm);
+    }
+    shape
+}
+
+fn skipped_shape(skipped: &SkippedRun) -> Value {
+    json!({
+        "channel": channel_shape(&skipped.channel),
+        "start_ms": float(skipped.start_ms),
+        "end_ms": float(skipped.end_ms),
+        "reason": skipped.reason.as_str(),
+    })
+}
+
+fn budget_shape(budget: &SamplerBudget) -> Value {
+    json!({
+        "device_index": budget.device_index,
+        "bracketed": budget.bracketed(),
+        "reason": budget.reason.map_or("", |reason| reason.as_str()),
+        "max_spi_sample_cycles": budget.max_spi_sample_cycles,
+        "pressure_delta": budget.pressure_delta,
+        "threshold_cycles": budget.threshold_cycles,
+        "max_before_motion": budget.max_before_motion,
+        "within_budget": budget.within_budget(),
+    })
+}
+
+fn tracking_lag_shape(report: &TrackingLagReport) -> Value {
+    json!({
+        "refused": report.refused,
+        "segments": report.segments.iter().map(cruise_shape).collect::<Vec<_>>(),
+        "skipped": report.skipped.iter().map(skipped_shape).collect::<Vec<_>>(),
+        "budgets": report.budgets.iter().map(budget_shape).collect::<Vec<_>>(),
+    })
+}
+
 /// The Rust report in the Python dump's shape, rooted at `report`.
 pub fn to_python_shape(report: &Report) -> Value {
     let devices: Vec<Value> = report.devices.iter().map(device_shape).collect();
     json!({
         "report": {
             "devices": devices,
+            "tracking_lag": report.tracking_lag.as_ref().map(tracking_lag_shape),
             "truncated_tail_bytes": report.truncated_tail_bytes,
         }
     })
