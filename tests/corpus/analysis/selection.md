@@ -91,3 +91,17 @@ before the first firmware frame (the second is one byte shorter because its USB 
 protocol versions and were not selected). The other 5 of the nine are not reproduced; the spec's figure
 probably counted a different set or an earlier decoder. No capture in the
 archive is unreadable, so nothing needs fixing in `capture`.
+
+## Synthetic coverage of the gaps
+
+Every gap above is covered by `synthetic/` (union of `covers` equals the required set; checked when the
+fixtures were added). Phase markers: `synth-marker-*` (one accepted, one per rejection cause, each
+isolating its cause). Contour: `synth-corexy-pair`. Tracking-lag boundary and gap skips:
+`synth-tracking-skips`, `synth-seq-firmware-flag`. Budget not bracketed: `synth-budget-no-status-*`,
+`synth-multi-boot-motion`. Velocity tracking absent and current path: `synth-no-velocity`. Every frame type
+for protocols 20 to 25: `synth-v2N-all-types`. Decode errors and an unsupported protocol:
+`synth-decode-errors`. Also covered: unsupported-protocol mix `synth-mixed-v19-v20`, selector errors
+(`synth-selector-no-match`, `synth-selector-ambiguous`), sequence wrap, duplicate, late frame, gap, host loss
+(`synth-seq-*`, `synth-host-loss`), two sources (`synth-two-source`) and multi-boot commissioning
+(`synth-multi-boot-commissioning`). Commissioning complete and partial, and the truncated tail, stay with
+the real captures (`synth-commissioning-partial-loss` adds a partial run with frame loss).

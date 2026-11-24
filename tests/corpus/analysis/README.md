@@ -12,6 +12,7 @@ and exists until that Python is deleted; the generator scripts are deleted with 
 | `inventory.md`, `rules.toml` | Parity inventory of report fields and the comparison rules. |
 | `fixtures.toml`, `selection.md` | Fixture manifest and the record of why each capture was chosen. |
 | `real/*.cap`, `real/*.json` | Capture slices and their goldens. |
+| `synthetic/*.cap`, `synthetic/*.json` | Generated captures for what no real capture shows, and their goldens. |
 
 ## Regenerating the goldens
 
@@ -55,3 +56,23 @@ source has its commissioning at the start and its truncated tail at the end). A 
 metadata frame and is accepted only when every required outcome of the full capture is still
 non-empty in the slice's golden (`selection.md` records the check). Captures that are small enough
 are committed whole.
+
+## Synthetic captures
+
+`synthetic/*.cap` are written by `foci-trace/tests/synthetic_corpus.rs` from the frame builders in
+`foci-trace-analysis` (`test_support`); the test fails when a committed file differs from its
+scenario, and `FOCI_REGENERATE_SYNTHETIC=1 cargo test -p foci-trace --test synthetic_corpus` rewrites
+them. Frame layouts are the builders', checked against `proto::decode_frame`, `decode --jsonl` and the
+firmware byte vectors by `synthetic_builders.rs` and `builder_decode.rs`.
+
+Goldens next to each capture are of two kinds:
+
+- Python goldens (`dump_reference.py ... --fixture NAME`, the same invocation as the real ones, run
+  with the decoder built from the commit named in `provenance.decoder_commit`), for fixtures where the
+  Python analyzer's behaviour is the expectation. Error fixtures (`expect = { error = ... }`) record
+  the expected error kind and what Python did (`python_error`).
+- Hand-written goldens (`hand_written = true` in `fixtures.toml`) for behaviour the port changes on
+  purpose: duplicate and late frames, host loss, the sequence-gap fields and boot-aware commissioning.
+  They hold a `reason` and an `expected` map from JSON pointers (into the Python-shaped report, with
+  `/devices/N/duplicate_frames` and `/devices/N/host_loss/*` for the Rust-only counters) to exact values,
+  plus `expected_contains` pointers whose array must hold a string with the given substring.

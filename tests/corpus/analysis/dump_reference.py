@@ -53,7 +53,7 @@ FRAME_TYPE_NAMES = {
     4: "event",
     5: "metadata",
     6: "current_path",
-    7: "control_state",
+    10: "control_state",
 }
 
 MARKER_OUTCOME_BY_DECISION = {
