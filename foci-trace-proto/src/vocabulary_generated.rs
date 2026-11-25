@@ -149,6 +149,7 @@ pub fn commission_error_name(code: u8) -> Option<&'static str> {
         123 => Some("discovery_hard_clip"),
         124 => Some("discovery_current_guard_status"),
         125 => Some("gain_floor_axis_not_at_rest"),
+        126 => Some("gain_floor_state_missing"),
         _ => None,
     }
 }
